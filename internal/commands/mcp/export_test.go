@@ -1,4 +1,4 @@
-package cmd
+package mcp
 
 var (
 	// BootTokens exposes bootTokens for external tests.

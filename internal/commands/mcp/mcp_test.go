@@ -1,4 +1,4 @@
-package cmd_test
+package mcp_test
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bit-issues/cli/internal/cmd"
+	"github.com/bit-issues/cli/internal/commands/mcp"
 	"github.com/bit-issues/cli/internal/config"
 	"github.com/bit-issues/cli/internal/credential"
 	clientgo "github.com/bit-issues/client-go"
@@ -63,7 +63,7 @@ func TestBootTokensBaseURLBinding(t *testing.T) {
 		t.Fatalf("SaveTo: %v", err)
 	}
 
-	tokens, profile, state, static, bootErr := cmd.BootTokens(config.Config{BaseURL: apiBaseURL})
+	tokens, profile, state, static, bootErr := mcp.BootTokens(config.Config{BaseURL: apiBaseURL})
 	if bootErr != nil {
 		t.Fatalf("matching base URL: %v", bootErr)
 	}
@@ -81,7 +81,7 @@ func TestBootTokensBaseURLBinding(t *testing.T) {
 	}
 
 	const evilURL = "https://evil.example.com/api/v1"
-	if _, _, _, _, mismatchErr := cmd.BootTokens(
+	if _, _, _, _, mismatchErr := mcp.BootTokens(
 		config.Config{BaseURL: evilURL},
 	); !errors.Is(
 		mismatchErr,
@@ -95,7 +95,7 @@ func TestBootTokensBaseURLBinding(t *testing.T) {
 	if saveErr := credential.SaveTo(path, legacy); saveErr != nil {
 		t.Fatalf("SaveTo legacy: %v", saveErr)
 	}
-	if _, _, _, _, legacyErr := cmd.BootTokens(
+	if _, _, _, _, legacyErr := mcp.BootTokens(
 		config.Config{BaseURL: apiBaseURL},
 	); !errors.Is(
 		legacyErr,
@@ -115,7 +115,7 @@ func TestSaveOnExitSkipsChangedFile(t *testing.T) {
 	}
 
 	session := mustSession(t, clientgo.Tokens{AccessToken: "rotated", RefreshToken: "refresh"})
-	if err := cmd.SaveOnExit(session, profile, state, apiBaseURL); err != nil {
+	if err := mcp.SaveOnExit(session, profile, state, apiBaseURL); err != nil {
 		t.Fatalf("SaveOnExit: %v", err)
 	}
 	got, err := credential.LoadFrom(path)
@@ -136,7 +136,7 @@ func TestSaveOnExitSkipsRemovedFile(t *testing.T) {
 	}
 
 	session := mustSession(t, clientgo.Tokens{AccessToken: "rotated", RefreshToken: "refresh"})
-	if err := cmd.SaveOnExit(session, profile, state, apiBaseURL); err != nil {
+	if err := mcp.SaveOnExit(session, profile, state, apiBaseURL); err != nil {
 		t.Fatalf("SaveOnExit: %v", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -149,7 +149,7 @@ func TestSaveOnExitPersistsRotatedTokens(t *testing.T) {
 
 	path, state, profile, _ := savedState(t)
 	session := mustSession(t, clientgo.Tokens{AccessToken: "rotated", RefreshToken: "refresh-new"})
-	if err := cmd.SaveOnExit(session, profile, state, apiBaseURL); err != nil {
+	if err := mcp.SaveOnExit(session, profile, state, apiBaseURL); err != nil {
 		t.Fatalf("SaveOnExit: %v", err)
 	}
 

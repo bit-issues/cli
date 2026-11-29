@@ -1,4 +1,4 @@
-package cmd
+package auth
 
 import "github.com/urfave/cli/v3"
 
@@ -10,9 +10,9 @@ const (
 	logoutUsage = "Revoke the stored credentials and delete the file"
 )
 
-// Auth returns the auth command with its login and logout children. There is
-// intentionally no auth status command in this wave.
-func Auth() *cli.Command {
+// Command returns the auth command with its login and logout children. There
+// is intentionally no auth status command in this wave.
+func Command() *cli.Command {
 	return &cli.Command{
 		Name:     "auth",
 		Usage:    authUsage,
