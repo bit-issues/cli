@@ -6,11 +6,15 @@
 package commands
 
 import (
-	"github.com/bit-issues/cli/internal/cmd"
+	"github.com/bit-issues/cli/internal/commands/auth"
+	"github.com/bit-issues/cli/internal/commands/mcp"
 	"github.com/urfave/cli/v3"
 )
 
 // Commands returns all available CLI commands.
 func Commands() []*cli.Command {
-	return cmd.Commands()
+	return []*cli.Command{
+		auth.Command(),
+		mcp.Command(),
+	}
 }

@@ -14,7 +14,8 @@
   version flags, `internal.Run`, exit codes via `internal/cli/codes`, logger close.
   Two pre-existing `//nolint` directives in main.go are template metadata/urfave specific; add none.
 - Root command `internal/app.go`: `bitissues-cli`, global `--debug`, `--base-url` (env `BITISSUES_URL`), no root action.
-- Commands: `internal/cmd/` exposes `Commands()`, `Auth()` (children `login`/`logout`), `MCP()`;
+- Commands: each command lives in its own `internal/commands/<name>/` package exposing `Command() *cli.Command`
+  (`internal/commands/auth/` with children `login`/`logout`, `internal/commands/mcp/`);
   `internal/commands/commands.go` aggregates them. urfave/cli/v3, no fx.
 - Config: `internal/config` is env-only (`BITISSUES_URL`, `BITISSUES_TOKEN`).
   The token is never a flag and is never logged.
@@ -35,7 +36,7 @@
   test and subtest; source-order convention on every new file.
 - Secrets: password TTY-only via `golang.org/x/term`; no token/password in argv, env (except the
   static token), logs, errors or tool output. No presigned `download_url`/`upload_url` in results.
-- `internal/mcp` and `internal/cmd` production code must not write to stdout (guarded by a test).
+- `internal/mcp` and `internal/commands` production code must not write to stdout (guarded by a test).
 
 ## Verification
 - `make lint`, `make test`, `GOWORK=off go build ./...`, stdout guard, golden search vectors,

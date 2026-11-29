@@ -1,4 +1,4 @@
-package cmd
+package mcp
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"github.com/bit-issues/cli/internal/cli/codes"
 	"github.com/bit-issues/cli/internal/config"
 	"github.com/bit-issues/cli/internal/credential"
-	"github.com/bit-issues/cli/internal/mcp"
+	mcpserver "github.com/bit-issues/cli/internal/mcp"
 	clientgo "github.com/bit-issues/client-go"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/urfave/cli/v3"
@@ -23,8 +23,8 @@ const (
 	baseURLMismatchHint = "stored credentials belong to a different API base URL - run 'bitissues-cli auth login'"
 )
 
-// MCP returns the stdio MCP subcommand.
-func MCP() *cli.Command {
+// Command returns the stdio MCP subcommand.
+func Command() *cli.Command {
 	return &cli.Command{
 		Name:   mcpName,
 		Usage:  mcpUsage,
@@ -64,7 +64,7 @@ func runMCP(ctx context.Context, cmd *cli.Command) error {
 		}()
 	}
 
-	server := mcp.NewServer(session, mcp.Options{Version: cmd.Root().Version, StaticMode: staticMode})
+	server := mcpserver.NewServer(session, mcpserver.Options{Version: cmd.Root().Version, StaticMode: staticMode})
 	var transport mcpsdk.StdioTransport
 	if runErr := server.Run(ctx, &transport); runErr != nil {
 		_, _ = fmt.Fprintln(os.Stderr, stopped+":", runErr)
