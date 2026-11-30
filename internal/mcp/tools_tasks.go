@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -60,14 +61,8 @@ func listTasksHandler(
 		limit := ClampLimit(in.Limit)
 		offset := clampOffset(in.Offset)
 
-		if in.Project != "" {
-			if _, err := session.GetProject(ctx, in.Project); err != nil {
-				if IsNotFound(err) {
-					return nil, ListTasksOut{}, fmt.Errorf("%w: %s; use list_projects", ErrProjectNotFound, in.Project)
-				}
-
-				return nil, ListTasksOut{}, MapError(err, "use list_projects", opts.StaticMode)
-			}
+		if err := ensureProject(ctx, session, in.Project, opts); err != nil {
+			return nil, ListTasksOut{}, err
 		}
 
 		query := taskQuery(in, search, limit, offset)
@@ -82,6 +77,16 @@ func listTasksHandler(
 			tasks = append(tasks, taskFrom(item))
 		}
 
+		tasks, dropped := fitBudget(tasks, func(sub []Task) ([]byte, error) {
+			return json.Marshal(ListTasksOut{
+				Tasks:  sub,
+				Total:  list.Total,
+				Limit:  limit,
+				Offset: offset,
+				Note:   pageNote(offset, limit, list.Total),
+			})
+		})
+
 		out := ListTasksOut{
 			Tasks:  tasks,
 			Total:  list.Total,
@@ -89,9 +94,31 @@ func listTasksHandler(
 			Offset: offset,
 			Note:   pageNote(offset, limit, list.Total),
 		}
+		if dropped {
+			out.Note = joinNote(out.Note, budgetNote(len(tasks)))
+		}
 
 		return textResult(out), out, nil
 	}
+}
+
+// ensureProject pre-flights a project slug so an unknown project fails with a
+// classified error instead of a silently empty task list. An empty slug is a
+// no-op.
+func ensureProject(ctx context.Context, session *clientgo.Session, project string, opts Options) error {
+	if project == "" {
+		return nil
+	}
+
+	_, err := session.GetProject(ctx, project)
+	if err == nil {
+		return nil
+	}
+	if IsNotFound(err) {
+		return fmt.Errorf("%w: %s; use list_projects", ErrProjectNotFound, project)
+	}
+
+	return MapError(err, "use list_projects", opts.StaticMode)
 }
 
 func taskQuery(in ListTasksIn, search string, limit, offset int) url.Values {

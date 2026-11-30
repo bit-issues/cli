@@ -12,7 +12,7 @@
 ## Architecture
 - Entrypoint `main.go`: godotenv BEFORE logger, go-core-fx/cli-logger, signal context,
   version flags, `internal.Run`, exit codes via `internal/cli/codes`, logger close.
-  Two pre-existing `//nolint` directives in main.go are template metadata/urfave specific; add none.
+  Three pre-existing `//nolint` directives in main.go (main.go:19,40,48 - build metadata + two urfave/cli reassigns) are template specific; add none.
 - Root command `internal/app.go`: `bitissues-cli`, global `--debug`, `--base-url` (env `BITISSUES_URL`), no root action.
 - Commands: each command lives in its own `internal/commands/<name>/` package exposing `Command() *cli.Command`
   (`internal/commands/auth/` with children `login`/`logout`, `internal/commands/mcp/`);
