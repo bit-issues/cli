@@ -32,7 +32,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "failed to load .env file")
 	}
 
-	log := logger.NewDefault()
+	log := internal.NewLogger(os.Args)
 
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	ctx := logger.WithLogger(rootCtx, log)

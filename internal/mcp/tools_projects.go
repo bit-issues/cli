@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -69,12 +70,25 @@ func listProjectsHandler(
 			projects = append(projects, projectFrom(item))
 		}
 
+		projects, dropped := fitBudget(projects, func(sub []Project) ([]byte, error) {
+			return json.Marshal(ListProjectsOut{
+				Projects: sub,
+				Total:    body.Total,
+				Limit:    limit,
+				Offset:   offset,
+				Note:     pageNote(offset, limit, body.Total),
+			})
+		})
+
 		out := ListProjectsOut{
 			Projects: projects,
 			Total:    body.Total,
 			Limit:    limit,
 			Offset:   offset,
 			Note:     pageNote(offset, limit, body.Total),
+		}
+		if dropped {
+			out.Note = joinNote(out.Note, budgetNote(len(projects)))
 		}
 
 		return textResult(out), out, nil

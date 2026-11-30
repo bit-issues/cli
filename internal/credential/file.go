@@ -34,12 +34,6 @@ var (
 	ErrBaseURLMismatch = errors.New("stored credentials belong to a different API base URL")
 )
 
-// TokenPair is the tagged on-disk shape of the client-go token pair.
-type TokenPair struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-}
-
 // Profile is the user snapshot stored alongside the tokens at login time.
 type Profile struct {
 	ID     int64  `json:"id"`
@@ -59,12 +53,10 @@ type Credentials struct {
 	SavedAt time.Time `json:"saved_at"`
 }
 
-// State is an opaque snapshot of a credentials file's bytes and mode, used to
-// detect a concurrent login or logout before save-on-exit.
-type State struct {
-	path string
-	data []byte
-	mode os.FileMode
+// TokenPair is the tagged on-disk shape of the client-go token pair.
+type TokenPair struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
 }
 
 // TokenPairFrom converts a client-go token pair into its persisted shape.
@@ -75,6 +67,14 @@ func TokenPairFrom(tokens clientgo.Tokens) TokenPair {
 // ClientTokens converts the persisted pair back into a client-go token pair.
 func (p TokenPair) ClientTokens() clientgo.Tokens {
 	return clientgo.Tokens{AccessToken: p.AccessToken, RefreshToken: p.RefreshToken}
+}
+
+// State is an opaque snapshot of a credentials file's bytes and mode, used to
+// detect a concurrent login or logout before save-on-exit.
+type State struct {
+	path string
+	data []byte
+	mode os.FileMode
 }
 
 // Path returns the path of the snapshotted credentials file.

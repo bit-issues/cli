@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"strconv"
+	"strings"
 
 	clientgo "github.com/bit-issues/client-go"
 )
@@ -10,6 +11,13 @@ const (
 	TruncateLength  = 2000
 	truncatedMarker = " [truncated]"
 	maxOffset       = 100000
+	// MaxResultBytes bounds the marshaled tool result so a page of long
+	// content stays within the MCP client output budget (Claude Code's
+	// 25,000-token default and the hosted ~150,000-char limit). The text
+	// fallback and structuredContent carry the same payload, so the wire
+	// result is roughly twice the marshaled value; 48 KiB keeps both under
+	// the hosted ceiling even for multi-byte CJK content.
+	MaxResultBytes = 48 * 1024
 )
 
 // ListProjectsIn is the input of list_projects.
@@ -227,4 +235,39 @@ func pageNote(offset, limit, total int) string {
 	}
 
 	return "Showing " + strconv.Itoa(offset+limit) + " of " + strconv.Itoa(total) + "; use offset to page"
+}
+
+// fitBudget returns the longest prefix of items whose marshaled form (produced
+// by marshal) fits MaxResultBytes, and reports whether any item was dropped.
+func fitBudget[T any](items []T, marshal func([]T) ([]byte, error)) ([]T, bool) {
+	kept := len(items)
+	for kept > 0 {
+		data, err := marshal(items[:kept])
+		if err == nil && len(data) <= MaxResultBytes {
+			break
+		}
+
+		kept--
+	}
+
+	return items[:kept], kept < len(items)
+}
+
+// budgetNote tells the model a page was trimmed to fit the result budget so it
+// narrows the query instead of reading a silently short page.
+func budgetNote(kept int) string {
+	return "output truncated to " + strconv.Itoa(kept) +
+		" items to fit the result budget; narrow the query or use offset"
+}
+
+// joinNote joins the non-empty note fragments of a list result into one note.
+func joinNote(notes ...string) string {
+	parts := make([]string, 0, len(notes))
+	for _, note := range notes {
+		if note != "" {
+			parts = append(parts, note)
+		}
+	}
+
+	return strings.Join(parts, "; ")
 }
