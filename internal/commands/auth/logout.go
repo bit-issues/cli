@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	missingRecordHint = "no stored credential - run 'bitissues-cli auth login'"
-	logoutMessage     = "logged out"
+	missingRecordHint   = "no stored credential - run 'bitissues-cli auth login'"
+	baseURLMismatchHint = "stored credentials belong to a different API base URL - run 'bitissues-cli auth login'"
+	logoutMessage       = "logged out"
 )
 
 func logoutCommand() *cli.Command {
@@ -42,6 +43,9 @@ func runLogout(ctx context.Context, cmd *cli.Command) error {
 	cfg, err := config.New(cmd.Root().String("base-url"))
 	if err != nil {
 		return cli.Exit(err.Error(), codes.ParamsError)
+	}
+	if bindErr := credential.CheckBaseURL(record.BaseURL, cfg.BaseURL); bindErr != nil {
+		return cli.Exit(baseURLMismatchHint, codes.ClientError)
 	}
 
 	client, err := clientgo.New(cfg.BaseURL)
