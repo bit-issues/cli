@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	mcpCommandName = "mcp"
-	baseURLFlag    = "--base-url"
+	mcpCommandName   = "mcp"
+	baseURLFlag      = "--base-url"
+	shortBaseURLFlag = "-base-url"
 )
 
 // NewLogger builds the process logger from the invocation arguments. The mcp
@@ -40,7 +41,7 @@ func LoggerConfig(args []string) logger.Config {
 
 // MCPInvocation reports whether args selects the mcp subcommand as its first
 // positional argument, skipping the global flags a leading invocation may
-// carry (--debug, --version, --base-url <value>).
+// carry (--debug, --version, --base-url/-base-url <value>).
 func MCPInvocation(args []string) bool {
 	rest := args
 	if len(rest) > 0 {
@@ -54,8 +55,8 @@ func MCPInvocation(args []string) bool {
 
 			continue
 		}
-		if arg == baseURLFlag {
-			expectValue = true
+		if isBaseURLFlag(arg) {
+			expectValue = !strings.Contains(arg, "=")
 
 			continue
 		}
@@ -67,4 +68,9 @@ func MCPInvocation(args []string) bool {
 	}
 
 	return false
+}
+
+func isBaseURLFlag(arg string) bool {
+	return arg == baseURLFlag || arg == shortBaseURLFlag ||
+		strings.HasPrefix(arg, baseURLFlag+"=") || strings.HasPrefix(arg, shortBaseURLFlag+"=")
 }
