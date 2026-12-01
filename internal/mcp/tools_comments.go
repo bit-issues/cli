@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -60,12 +59,12 @@ func listCommentsHandler(
 		}
 
 		comments, dropped := fitBudget(comments, func(sub []Comment) ([]byte, error) {
-			return json.Marshal(ListCommentsOut{
+			return marshalIndented(ListCommentsOut{
 				Comments: sub,
 				Total:    total,
 				Limit:    limit,
 				Offset:   offset,
-				Note:     pageNote(offset, limit, total),
+				Note:     pageNote(offset, len(sub), total),
 			})
 		})
 
@@ -74,7 +73,7 @@ func listCommentsHandler(
 			Total:    total,
 			Limit:    limit,
 			Offset:   offset,
-			Note:     pageNote(offset, limit, total),
+			Note:     pageNote(offset, len(comments), total),
 		}
 		if dropped {
 			out.Note = joinNote(out.Note, budgetNote(len(comments)))

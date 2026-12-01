@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -78,12 +77,12 @@ func listTasksHandler(
 		}
 
 		tasks, dropped := fitBudget(tasks, func(sub []Task) ([]byte, error) {
-			return json.Marshal(ListTasksOut{
+			return marshalIndented(ListTasksOut{
 				Tasks:  sub,
 				Total:  list.Total,
 				Limit:  limit,
 				Offset: offset,
-				Note:   pageNote(offset, limit, list.Total),
+				Note:   pageNote(offset, len(sub), list.Total),
 			})
 		})
 
@@ -92,7 +91,7 @@ func listTasksHandler(
 			Total:  list.Total,
 			Limit:  limit,
 			Offset: offset,
-			Note:   pageNote(offset, limit, list.Total),
+			Note:   pageNote(offset, len(tasks), list.Total),
 		}
 		if dropped {
 			out.Note = joinNote(out.Note, budgetNote(len(tasks)))

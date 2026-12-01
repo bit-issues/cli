@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"fmt"
 
 	clientgo "github.com/bit-issues/client-go"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -62,7 +63,7 @@ func newTool(name, title, description string, schema *jsonschema.Schema) *mcpsdk
 }
 
 func textResult(out any) *mcpsdk.CallToolResult {
-	data, err := json.MarshalIndent(out, "", indentText)
+	data, err := marshalIndented(out)
 
 	var text mcpsdk.TextContent
 	if err != nil {
@@ -73,6 +74,15 @@ func textResult(out any) *mcpsdk.CallToolResult {
 	text.Text = string(data)
 
 	return callResult(text)
+}
+
+func marshalIndented(v any) ([]byte, error) {
+	data, err := json.MarshalIndent(v, "", indentText)
+	if err != nil {
+		return nil, fmt.Errorf("marshal indented result: %w", err)
+	}
+
+	return data, nil
 }
 
 func callResult(text mcpsdk.TextContent) *mcpsdk.CallToolResult {
