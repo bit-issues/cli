@@ -22,6 +22,16 @@ func TestMCPInvocation(t *testing.T) {
 		{name: "auth login", args: []string{"bitissues-cli", "auth", "login"}, want: false},
 		{name: "base-url value flag", args: []string{"bitissues-cli", "--base-url", "http://x", "mcp"}, want: true},
 		{name: "base-url equals form", args: []string{"bitissues-cli", "--base-url=http://x", "mcp"}, want: true},
+		{
+			name: "single-dash base-url value flag",
+			args: []string{"bitissues-cli", "-base-url", "http://x", "mcp"},
+			want: true,
+		},
+		{
+			name: "single-dash base-url equals form",
+			args: []string{"bitissues-cli", "-base-url=http://x", "mcp"},
+			want: true,
+		},
 		{name: "command not mcp", args: []string{"bitissues-cli", "auth"}, want: false},
 	}
 
