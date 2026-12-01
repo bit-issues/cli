@@ -319,14 +319,28 @@ def run_mcp(binary: str, payloads: list[str], env: dict[str, str], expected: int
     return proc.returncode, out, err
 
 
+class MalformedResponse(RuntimeError):
+    """Raised when the CLI writes a non-JSON line to stdout."""
+
+
 def parse_responses(out: list[str]) -> list[dict]:
     responses = []
-    for line in out:
+    for index, line in enumerate(out):
         line = line.strip()
         if not line:
             continue
-        responses.append(json.loads(line))
+        try:
+            responses.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            raise MalformedResponse(f"stdout line {index + 1} is not JSON: {exc}") from exc
     return responses
+
+
+def parse_responses_or_empty(out: list[str]) -> list[dict]:
+    try:
+        return parse_responses(out)
+    except MalformedResponse:
+        return []
 
 
 def tool_result(response: dict) -> dict:
@@ -335,6 +349,16 @@ def tool_result(response: dict) -> dict:
 
 def result_text(response: dict) -> str:
     return "".join(part.get("text", "") for part in tool_result(response).get("content", []))
+
+
+def last_tool_names(out: list[str]) -> list[str] | None:
+    responses = parse_responses_or_empty(out)
+    if not responses:
+        return None
+    tools = tool_result(responses[-1]).get("tools")
+    if not isinstance(tools, list) or not tools:
+        return None
+    return [tool.get("name") for tool in tools if isinstance(tool, dict)]
 
 
 # --------------------------------------------------------------------------- #
@@ -357,7 +381,16 @@ class Report:
 def call(binary, env, name, arguments, timeout=25.0):
     payloads = handshake("smoke-matrix") + [rpc(2, "tools/call", {"name": name, "arguments": arguments})]
     code, out, err = run_mcp(binary, payloads, env, expected=2, timeout=timeout)
-    responses = {r.get("id"): r for r in parse_responses(out)}
+    try:
+        responses = {r.get("id"): r for r in parse_responses(out)}
+    except MalformedResponse as exc:
+        return code, out, err, {
+            "id": 2,
+            "result": {
+                "isError": True,
+                "content": [{"type": "text", "text": f"malformed stdout: {exc}"}],
+            },
+        }
     return code, out, err, responses.get(2)
 
 
@@ -450,7 +483,7 @@ def main() -> int:
     ]
     code, out, err = run_mcp(args.binary, protocol, env, expected=3)
     write_capture("04-protocol", out, err, code)
-    responses = parse_responses(out)
+    responses = parse_responses_or_empty(out)
     if code == 0 and len(responses) == 3 and all(isinstance(r, dict) for r in responses):
         report.add("4 protocol lines -> JSON responses", "PASS", f"{len(responses)} JSON responses, exit 0")
     else:
@@ -458,7 +491,8 @@ def main() -> int:
 
     # 5 + 20. tools/list shape.
     code, out, err = run_mcp(args.binary, handshake("smoke")[:1] + [rpc(2, "tools/list")], env, expected=2)
-    responses = parse_responses(out)
+    write_capture("05-tools-list", out, err, code)
+    responses = parse_responses_or_empty(out)
     tools = tool_result(responses[-1]).get("tools", []) if responses else []
     names = {tool.get("name") for tool in tools}
     expected_names = {"list_projects", "get_project", "list_tasks", "get_task", "list_task_comments", "get_comment"}
@@ -493,12 +527,12 @@ def main() -> int:
     # 22. clientInfo is untrusted -> identical results.
     _, out_a, _ = run_mcp(args.binary, handshake("claude-code")[:1] + [rpc(2, "tools/list")], env, expected=2)
     _, out_b, _ = run_mcp(args.binary, handshake("Anthropic")[:1] + [rpc(2, "tools/list")], env, expected=2)
-    list_a = json.dumps([t.get("name") for t in tool_result(parse_responses(out_a)[-1]).get("tools", [])])
-    list_b = json.dumps([t.get("name") for t in tool_result(parse_responses(out_b)[-1]).get("tools", [])])
-    if list_a == list_b and list_a:
-        report.add("22 clientInfo untrusted identity", "PASS", "identical tools/list for two clientInfo names")
+    names_a = last_tool_names(out_a)
+    names_b = last_tool_names(out_b)
+    if names_a and names_b and names_a == names_b:
+        report.add("22 clientInfo untrusted identity", "PASS", f"{len(names_a)} tools identical for two clientInfo names")
     else:
-        report.add("22 clientInfo untrusted identity", "FAIL", "tools/list differed by clientInfo")
+        report.add("22 clientInfo untrusted identity", "FAIL", "missing, empty, unsuccessful or differing tools/list responses")
 
     # 6. list_tasks limit 5 default sort.
     code, out, err, resp = call(args.binary, env, "list_tasks", {"limit": 5})
@@ -529,8 +563,20 @@ def main() -> int:
     # 8. valid multi-value filter.
     _, _, _, resp = call(args.binary, env, "list_tasks", {"statuses": ["New", "Open"]})
     structured = tool_result(resp).get("structuredContent") if resp else None
-    if structured and not tool_result(resp).get("isError") and structured.get("total") == 3:
-        report.add("8 valid multi-value filter", "PASS", "total=3 for New/Open")
+    returned = structured.get("tasks") if isinstance(structured, dict) else None
+    tasks = returned if isinstance(returned, list) else None
+    statuses = {task.get("status") for task in tasks if isinstance(task, dict)} if tasks is not None else set()
+    if structured and not tool_result(resp).get("isError") and {"tasks", "total", "limit", "offset"} <= set(structured):
+        if mode == "stub" and structured.get("total") == 3:
+            report.add("8 valid multi-value filter", "PASS", "total=3 for New/Open")
+        elif mode == "real" and tasks is not None and statuses <= {"New", "Open"}:
+            report.add("8 valid multi-value filter", "PASS", "all returned tasks match New/Open")
+        else:
+            report.add(
+                "8 valid multi-value filter",
+                "FAIL",
+                f"total={structured.get('total')}, statuses={sorted(statuses)}",
+            )
     else:
         report.add("8 valid multi-value filter", "FAIL", json.dumps(structured)[:120])
 
@@ -560,21 +606,24 @@ def main() -> int:
         report.add("11 unknown project pre-flight", "FAIL", text[:120])
 
     # 12. get_task by id + by slug/number; get_comment; missing pair.
-    _, _, _, by_id = call(args.binary, env, "get_task", {"id": 42})
-    _, _, _, by_num = call(args.binary, env, "get_task", {"project": "backend-service", "number": 7})
-    _, _, _, got_comment = call(args.binary, env, "get_comment", {"task_id": 42, "comment_id": 1})
-    _, _, _, missing = call(args.binary, env, "get_comment", {"task_id": 42, "comment_id": 9999})
-    ok = (
-        by_id and not tool_result(by_id).get("isError")
-        and by_num and not tool_result(by_num).get("isError")
-        and got_comment and not tool_result(got_comment).get("isError")
-        and missing and tool_result(missing).get("isError")
-        and "comment not found" in result_text(missing)
-    )
-    if ok:
-        report.add("12 get_task/get_comment shapes", "PASS", "id, slug+number, comment, missing-comment error")
+    if mode == "stub":
+        _, _, _, by_id = call(args.binary, env, "get_task", {"id": 42})
+        _, _, _, by_num = call(args.binary, env, "get_task", {"project": "backend-service", "number": 7})
+        _, _, _, got_comment = call(args.binary, env, "get_comment", {"task_id": 42, "comment_id": 1})
+        _, _, _, missing = call(args.binary, env, "get_comment", {"task_id": 42, "comment_id": 9999})
+        ok = (
+            by_id and not tool_result(by_id).get("isError")
+            and by_num and not tool_result(by_num).get("isError")
+            and got_comment and not tool_result(got_comment).get("isError")
+            and missing and tool_result(missing).get("isError")
+            and "comment not found" in result_text(missing)
+        )
+        if ok:
+            report.add("12 get_task/get_comment shapes", "PASS", "id, slug+number, comment, missing-comment error")
+        else:
+            report.add("12 get_task/get_comment shapes", "FAIL", "one of the lookups did not match")
     else:
-        report.add("12 get_task/get_comment shapes", "FAIL", "one of the lookups did not match")
+        report.add("12 get_task/get_comment shapes", "SKIP", "requires fixture identifiers")
 
     # 13. unreachable backend.
     bad_env = env_for({"BITISSUES_URL": "http://127.0.0.1:1/api/v1"})
@@ -586,35 +635,57 @@ def main() -> int:
         report.add("13 unreachable backend", "FAIL", text[:120])
 
     # 14. 5xx -> backend error, never session expired.
-    _, _, _, resp = call(args.binary, env, "list_tasks", {"project": "boom500"})
-    text = result_text(resp) if resp else ""
-    if resp and tool_result(resp).get("isError") and "backend error" in text and "session expired" not in text:
-        report.add("14 5xx backend error", "PASS", "backend error, not session expired")
+    if mode == "stub":
+        _, _, _, resp = call(args.binary, env, "list_tasks", {"project": "boom500"})
+        text = result_text(resp) if resp else ""
+        if resp and tool_result(resp).get("isError") and "backend error" in text and "session expired" not in text:
+            report.add("14 5xx backend error", "PASS", "backend error, not session expired")
+        else:
+            report.add("14 5xx backend error", "FAIL", text[:120])
     else:
-        report.add("14 5xx backend error", "FAIL", text[:120])
+        report.add("14 5xx backend error", "SKIP", "requires a 5xx project fixture")
 
     # 15 + 24. bounded output, no presigned URLs.
-    code, out, err, resp = call(args.binary, env, "list_task_comments", {"task_id": 42, "limit": 100})
-    write_capture("15-many-comments", out, err, code)
-    joined = "".join(out)
-    text = result_text(resp) if resp else ""
-    structured = tool_result(resp).get("structuredContent") if resp else None
-    presigned_hits = [k for k in ("download_url", "upload_url", "presigned") if k in joined]
-    if not presigned_hits and resp and not tool_result(resp).get("isError"):
-        report.add("15 no presigned URLs in output", "PASS", "no download_url/upload_url/presigned")
-    else:
-        report.add("15 no presigned URLs in output", "FAIL", f"hits={presigned_hits}")
+    if mode == "stub":
+        code, out, err, resp = call(args.binary, env, "list_task_comments", {"task_id": 42, "limit": 100})
+        write_capture("15-many-comments", out, err, code)
+        joined = "".join(out)
+        text = result_text(resp) if resp else ""
+        structured = tool_result(resp).get("structuredContent") if resp else None
+        presigned_hits = [k for k in ("download_url", "upload_url", "presigned") if k in joined]
+        if not presigned_hits and resp and not tool_result(resp).get("isError"):
+            report.add("15 no presigned URLs in output", "PASS", "no download_url/upload_url/presigned")
+        else:
+            report.add("15 no presigned URLs in output", "FAIL", f"hits={presigned_hits}")
 
-    bounded = (
-        structured
-        and "[truncated]" in text
-        and {"comments", "total", "limit", "offset"} <= set(structured)
-        and all(len(line) < 150000 for line in out if line.strip())
-    )
-    if bounded:
-        report.add("24 bounded output + truncation", "PASS", f"truncated marker, {len(joined)}B stdout")
+        payload_bytes = 0
+        if structured:
+            payload_bytes = len(
+                json.dumps(structured, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            )
+        max_line_bytes = max((len(line.encode("utf-8")) for line in out if line.strip()), default=0)
+        bounded = (
+            structured
+            and "[truncated]" in text
+            and {"comments", "total", "limit", "offset"} <= set(structured)
+            and payload_bytes <= 48 * 1024
+            and max_line_bytes <= 150_000
+        )
+        if bounded:
+            report.add(
+                "24 bounded output + truncation",
+                "PASS",
+                f"truncated marker, payload={payload_bytes}B, stdout={max_line_bytes}B",
+            )
+        else:
+            report.add(
+                "24 bounded output + truncation",
+                "FAIL",
+                f"truncated={'[truncated]' in text}, payload={payload_bytes}B, stdout={max_line_bytes}B",
+            )
     else:
-        report.add("24 bounded output + truncation", "FAIL", f"truncated={'[truncated]' in text}")
+        report.add("15 no presigned URLs in output", "SKIP", "requires fixture comments")
+        report.add("24 bounded output + truncation", "SKIP", "requires fixture comments")
 
     # 19. BITISSUES_TOKEN wins over a decoy credentials file.
     decoy_home = tempfile.mkdtemp(prefix="smoke-decoy-")
@@ -672,11 +743,11 @@ def main() -> int:
     # 23. MCP Inspector (best effort, network dependent).
     inspector = run_inspector(args.binary, env)
     if inspector == "PASS":
-        report.add("23 MCP Inspector tools/list + call", "PASS", "inspector --cli succeeded")
+        report.add("23 MCP Inspector tools/list", "PASS", "inspector --cli succeeded")
     elif inspector == "SKIP":
-        report.add("23 MCP Inspector tools/list + call", "SKIP", "inspector unavailable (no npx/network)")
+        report.add("23 MCP Inspector tools/list", "SKIP", "inspector unavailable (no npx/network)")
     else:
-        report.add("23 MCP Inspector tools/list + call", "FAIL", inspector[:120])
+        report.add("23 MCP Inspector tools/list", "FAIL", inspector[:120])
 
     if server:
         server.shutdown()
