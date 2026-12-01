@@ -14,6 +14,17 @@ const (
 	cjkCommentCount = 100
 )
 
+func TestPageNoteUsesRetainedCount(t *testing.T) {
+	t.Parallel()
+
+	if got := mcp.PageNoteForTest(0, 8, 200); got != "Showing 8 of 200; use offset to page" {
+		t.Fatalf("pageNote(0, 8, 200) = %q, want the retained count", got)
+	}
+	if got := mcp.PageNoteForTest(100, 100, 200); got != "" {
+		t.Fatalf("pageNote(100, 100, 200) = %q, want empty for the last page", got)
+	}
+}
+
 // TestHundredCJKCommentsFitBudget reproduces the N2 worst case: a full page of
 // 100 comments whose content is multi-byte CJK. The untrimmed result far
 // exceeds the budget, and the trimmed result must fit MaxResultBytes.
@@ -49,6 +60,51 @@ func TestHundredCJKCommentsFitBudget(t *testing.T) {
 	}
 	if len(data) > mcp.MaxResultBytes {
 		t.Errorf("trimmed page = %d bytes, want <= %d", len(data), mcp.MaxResultBytes)
+	}
+}
+
+// TestBudgetMeasuredOnRenderedEncoding covers the case where the compact
+// payload fits MaxResultBytes but the indented text that textResult emits does
+// not. The budget must measure the rendered encoding.
+func TestBudgetMeasuredOnRenderedEncoding(t *testing.T) {
+	t.Parallel()
+
+	var matching []mcp.Comment
+	for size := 1; size <= 4000; size++ {
+		comments := make([]mcp.Comment, 100)
+		for i := range comments {
+			comments[i] = mcp.Comment{ID: int64(i + 1), Content: strings.Repeat("a", size)}
+		}
+		out := mcp.ListCommentsOut{Comments: comments, Total: len(comments), Limit: len(comments)}
+		compact, err := json.Marshal(out)
+		if err != nil {
+			t.Fatalf("marshal compact: %v", err)
+		}
+		rendered, err := mcp.MarshalIndentedForTest(out)
+		if err != nil {
+			t.Fatalf("marshal rendered: %v", err)
+		}
+		if len(compact) < mcp.MaxResultBytes && len(rendered) > mcp.MaxResultBytes {
+			matching = comments
+			break
+		}
+	}
+	if matching == nil {
+		t.Fatal("could not construct a compact-under/rendered-over page")
+	}
+
+	kept, dropped := mcp.FitBudgetForTest(matching, func(sub []mcp.Comment) ([]byte, error) {
+		return mcp.MarshalIndentedForTest(mcp.ListCommentsOut{
+			Comments: sub,
+			Total:    len(matching),
+			Limit:    len(matching),
+		})
+	})
+	if !dropped {
+		t.Fatal("fitBudget accepted a page whose rendered encoding exceeds the budget")
+	}
+	if len(kept) >= len(matching) {
+		t.Fatalf("kept = %d, want fewer than %d", len(kept), len(matching))
 	}
 }
 

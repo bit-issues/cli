@@ -11,12 +11,12 @@ const (
 	TruncateLength  = 2000
 	truncatedMarker = " [truncated]"
 	maxOffset       = 100000
-	// MaxResultBytes bounds the marshaled tool result so a page of long
+	// MaxResultBytes bounds the rendered tool result so a page of long
 	// content stays within the MCP client output budget (Claude Code's
-	// 25,000-token default and the hosted ~150,000-char limit). The text
-	// fallback and structuredContent carry the same payload, so the wire
-	// result is roughly twice the marshaled value; 48 KiB keeps both under
-	// the hosted ceiling even for multi-byte CJK content.
+	// 25,000-token default and the hosted ~150,000-char limit). fitBudget
+	// measures the same indented JSON that textResult returns; the
+	// structuredContent is compact and therefore smaller, so both stay under
+	// the budget even for multi-byte CJK content.
 	MaxResultBytes = 48 * 1024
 )
 
@@ -229,12 +229,12 @@ func truncateText(value string) string {
 	return string(runes[:TruncateLength]) + truncatedMarker
 }
 
-func pageNote(offset, limit, total int) string {
-	if offset+limit >= total {
+func pageNote(offset, shown, total int) string {
+	if offset+shown >= total {
 		return ""
 	}
 
-	return "Showing " + strconv.Itoa(offset+limit) + " of " + strconv.Itoa(total) + "; use offset to page"
+	return "Showing " + strconv.Itoa(offset+shown) + " of " + strconv.Itoa(total) + "; use offset to page"
 }
 
 // fitBudget returns the longest prefix of items whose marshaled form (produced
