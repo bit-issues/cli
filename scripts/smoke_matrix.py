@@ -330,9 +330,12 @@ def parse_responses(out: list[str]) -> list[dict]:
         if not line:
             continue
         try:
-            responses.append(json.loads(line))
+            decoded = json.loads(line)
         except json.JSONDecodeError as exc:
             raise MalformedResponse(f"stdout line {index + 1} is not JSON: {exc}") from exc
+        if not isinstance(decoded, dict):
+            raise MalformedResponse(f"stdout line {index + 1} is not a JSON object")
+        responses.append(decoded)
     return responses
 
 
@@ -658,11 +661,7 @@ def main() -> int:
         else:
             report.add("15 no presigned URLs in output", "FAIL", f"hits={presigned_hits}")
 
-        payload_bytes = 0
-        if structured:
-            payload_bytes = len(
-                json.dumps(structured, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            )
+        payload_bytes = len(text.encode("utf-8"))
         max_line_bytes = max((len(line.encode("utf-8")) for line in out if line.strip()), default=0)
         bounded = (
             structured
@@ -675,13 +674,13 @@ def main() -> int:
             report.add(
                 "24 bounded output + truncation",
                 "PASS",
-                f"truncated marker, payload={payload_bytes}B, stdout={max_line_bytes}B",
+                f"truncated marker, rendered={payload_bytes}B, stdout={max_line_bytes}B",
             )
         else:
             report.add(
                 "24 bounded output + truncation",
                 "FAIL",
-                f"truncated={'[truncated]' in text}, payload={payload_bytes}B, stdout={max_line_bytes}B",
+                f"truncated={'[truncated]' in text}, rendered={payload_bytes}B, stdout={max_line_bytes}B",
             )
     else:
         report.add("15 no presigned URLs in output", "SKIP", "requires fixture comments")
