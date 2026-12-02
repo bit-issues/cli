@@ -3,10 +3,14 @@ package mcp_test
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/bit-issues/cli/internal/mcp"
+	clientgo "github.com/bit-issues/client-go"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const (
@@ -146,5 +150,112 @@ func TestBudgetFallsBackToEmptyOnMarshalError(t *testing.T) {
 	}
 	if len(kept) != 0 {
 		t.Errorf("kept = %d, want empty", len(kept))
+	}
+}
+
+// TestFitBudgetMeasuresBudgetNote covers the case where the budget note is
+// appended to a trimmed page: the note must be part of the measured bytes so the
+// final rendered result stays within MaxResultBytes.
+func TestFitBudgetMeasuresBudgetNote(t *testing.T) {
+	t.Parallel()
+
+	comments := make([]mcp.Comment, 100)
+	for i := range comments {
+		comments[i] = mcp.Comment{ID: int64(i + 1), Content: strings.Repeat("a", 1000)}
+	}
+	requested := len(comments)
+	total := len(comments)
+
+	kept, dropped := mcp.FitBudgetForTest(comments, func(sub []mcp.Comment) ([]byte, error) {
+		return mcp.MarshalIndentedForTest(mcp.ListCommentsOut{
+			Comments: sub,
+			Total:    total,
+			Limit:    total,
+			Note:     mcp.ListNoteForTest(0, len(sub), total, requested),
+		})
+	})
+	if !dropped {
+		t.Fatal("expected comments dropped to fit the budget")
+	}
+
+	out := mcp.ListCommentsOut{
+		Comments: kept,
+		Total:    total,
+		Limit:    total,
+		Note:     mcp.ListNoteForTest(0, len(kept), total, requested),
+	}
+	rendered, err := mcp.MarshalIndentedForTest(out)
+	if err != nil {
+		t.Fatalf("marshal final result: %v", err)
+	}
+	if len(rendered) > mcp.MaxResultBytes {
+		t.Errorf("final rendered result = %d bytes, want <= %d", len(rendered), mcp.MaxResultBytes)
+	}
+	if !strings.Contains(out.Note, "output truncated") {
+		t.Errorf("budget note missing from %q", out.Note)
+	}
+}
+
+// TestListProjectsFinalResultFitsBudget exercises the handler end to end: an
+// oversized page is trimmed and the rendered text, budget note included, stays
+// within MaxResultBytes.
+func TestListProjectsFinalResultFitsBudget(t *testing.T) {
+	t.Parallel()
+
+	name := strings.Repeat("x", 4000)
+	item := `{"id":"p","name":"` + name +
+		`","repo_url":"","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}`
+	items := make([]string, 40)
+	for i := range items {
+		items[i] = item
+	}
+	body := `{"items":[` + strings.Join(items, ",") + `],"total":1000}`
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	defer backend.Close()
+
+	session, err := clientgo.NewSession(
+		backend.URL+"/api/v1",
+		clientgo.Tokens{},
+		clientgo.WithHTTPClient(backend.Client()),
+	)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+
+	st, ct := mcpsdk.NewInMemoryTransports()
+	server := mcp.NewServer(session, mcp.Options{Version: testVersion, StaticMode: false})
+	if _, connectErr := server.Connect(t.Context(), st, nil); connectErr != nil {
+		t.Fatalf("server connect: %v", connectErr)
+	}
+
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: clientNameAlpha, Version: clientVersion}, nil)
+	cs, err := client.Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+
+	result, err := cs.CallTool(t.Context(), &mcpsdk.CallToolParams{
+		Name:      "list_projects",
+		Arguments: map[string]any{"limit": 40},
+	})
+	if err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	if result.IsError {
+		t.Fatalf("tool call isError: %+v", result.Content)
+	}
+	text, ok := result.Content[0].(*mcpsdk.TextContent)
+	if !ok {
+		t.Fatalf("first content is %T, want *TextContent", result.Content[0])
+	}
+	if len(text.Text) > mcp.MaxResultBytes {
+		t.Errorf("rendered result = %d bytes, want <= %d", len(text.Text), mcp.MaxResultBytes)
+	}
+	if !strings.Contains(text.Text, "output truncated") {
+		t.Error("budget note missing from rendered result")
 	}
 }

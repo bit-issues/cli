@@ -237,6 +237,19 @@ func pageNote(offset, shown, total int) string {
 	return "Showing " + strconv.Itoa(offset+shown) + " of " + strconv.Itoa(total) + "; use offset to page"
 }
 
+// listNote renders the pagination note for a kept prefix of a fetched page. When
+// items were dropped to fit the budget it also carries the budget note. The list
+// handlers call it both inside fitBudget's measuring callback and for the final
+// result, so the measured bytes match the rendered note.
+func listNote(offset, kept, total, requested int) string {
+	note := pageNote(offset, kept, total)
+	if kept < requested {
+		return joinNote(note, budgetNote(kept))
+	}
+
+	return note
+}
+
 // fitBudget returns the longest prefix of items whose marshaled form (produced
 // by marshal) fits MaxResultBytes, and reports whether any item was dropped.
 func fitBudget[T any](items []T, marshal func([]T) ([]byte, error)) ([]T, bool) {

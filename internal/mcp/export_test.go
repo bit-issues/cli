@@ -15,3 +15,9 @@ func PageNoteForTest(offset, shown, total int) string {
 func MarshalIndentedForTest(v any) ([]byte, error) {
 	return marshalIndented(v)
 }
+
+// ListNoteForTest exposes the list note builder so regression tests can assert
+// the final rendered result, budget note included, stays within MaxResultBytes.
+func ListNoteForTest(offset, kept, total, requested int) string {
+	return listNote(offset, kept, total, requested)
+}
