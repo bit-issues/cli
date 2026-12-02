@@ -58,13 +58,14 @@ func listCommentsHandler(
 			comments = append(comments, commentFrom(item))
 		}
 
-		comments, dropped := fitBudget(comments, func(sub []Comment) ([]byte, error) {
+		requested := len(comments)
+		comments, _ = fitBudget(comments, func(sub []Comment) ([]byte, error) {
 			return marshalIndented(ListCommentsOut{
 				Comments: sub,
 				Total:    total,
 				Limit:    limit,
 				Offset:   offset,
-				Note:     pageNote(offset, len(sub), total),
+				Note:     listNote(offset, len(sub), total, requested),
 			})
 		})
 
@@ -73,10 +74,7 @@ func listCommentsHandler(
 			Total:    total,
 			Limit:    limit,
 			Offset:   offset,
-			Note:     pageNote(offset, len(comments), total),
-		}
-		if dropped {
-			out.Note = joinNote(out.Note, budgetNote(len(comments)))
+			Note:     listNote(offset, len(comments), total, requested),
 		}
 
 		return textResult(out), out, nil

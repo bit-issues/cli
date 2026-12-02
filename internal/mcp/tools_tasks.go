@@ -76,13 +76,14 @@ func listTasksHandler(
 			tasks = append(tasks, taskFrom(item))
 		}
 
-		tasks, dropped := fitBudget(tasks, func(sub []Task) ([]byte, error) {
+		requested := len(tasks)
+		tasks, _ = fitBudget(tasks, func(sub []Task) ([]byte, error) {
 			return marshalIndented(ListTasksOut{
 				Tasks:  sub,
 				Total:  list.Total,
 				Limit:  limit,
 				Offset: offset,
-				Note:   pageNote(offset, len(sub), list.Total),
+				Note:   listNote(offset, len(sub), list.Total, requested),
 			})
 		})
 
@@ -91,10 +92,7 @@ func listTasksHandler(
 			Total:  list.Total,
 			Limit:  limit,
 			Offset: offset,
-			Note:   pageNote(offset, len(tasks), list.Total),
-		}
-		if dropped {
-			out.Note = joinNote(out.Note, budgetNote(len(tasks)))
+			Note:   listNote(offset, len(tasks), list.Total, requested),
 		}
 
 		return textResult(out), out, nil
