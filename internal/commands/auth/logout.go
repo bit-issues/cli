@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 
+	authsvc "github.com/bit-issues/cli/internal/auth"
 	"github.com/bit-issues/cli/internal/cli/codes"
 	"github.com/bit-issues/cli/internal/config"
 	"github.com/bit-issues/cli/internal/credential"
-	clientgo "github.com/bit-issues/client-go"
-	restkit "github.com/capcom6/go-restkit"
 	"github.com/urfave/cli/v3"
 )
 
@@ -30,52 +28,38 @@ func logoutCommand() *cli.Command {
 }
 
 func runLogout(ctx context.Context, cmd *cli.Command) error {
-	record, err := credential.Load()
-	if errors.Is(err, credential.ErrNotFound) {
+	cfg, err := config.New(cmd.Root().String("base-url"))
+	if err != nil {
+		// Preserve the old no-op: a missing base URL is irrelevant when there
+		// is no stored credential to log out.
+		if _, loadErr := credential.Load(); errors.Is(loadErr, credential.ErrNotFound) {
+			_, _ = fmt.Fprintln(os.Stderr, missingRecordHint)
+
+			return nil
+		}
+
+		return cli.Exit(err.Error(), codes.ParamsError)
+	}
+
+	logoutErr := authsvc.Logout(ctx, cfg)
+	switch {
+	case logoutErr == nil:
+		_, _ = fmt.Fprintln(os.Stderr, logoutMessage)
+
+		return nil
+	case errors.Is(logoutErr, credential.ErrNotFound):
 		_, _ = fmt.Fprintln(os.Stderr, missingRecordHint)
 
 		return nil
-	}
-	if err != nil {
+	case errors.Is(logoutErr, credential.ErrBaseURLMismatch):
+		return cli.Exit(baseURLMismatchHint, codes.ClientError)
+	case errors.Is(logoutErr, authsvc.ErrRevokeFailed):
+		return cli.Exit("failed to revoke credentials - try again", codes.ClientError)
+	case errors.Is(logoutErr, authsvc.ErrDeleteFailed):
+		return cli.Exit("failed to delete credentials - remove the file manually", codes.OutputError)
+	case errors.Is(logoutErr, authsvc.ErrInvalidBaseURL):
+		return cli.Exit("invalid base URL", codes.ParamsError)
+	default:
 		return cli.Exit("failed to read credentials - run 'bitissues-cli auth login'", codes.ClientError)
 	}
-
-	cfg, err := config.New(cmd.Root().String("base-url"))
-	if err != nil {
-		return cli.Exit(err.Error(), codes.ParamsError)
-	}
-	if bindErr := credential.CheckBaseURL(record.BaseURL, cfg.BaseURL); bindErr != nil {
-		return cli.Exit(baseURLMismatchHint, codes.ClientError)
-	}
-
-	client, err := clientgo.New(cfg.BaseURL)
-	if err != nil {
-		return cli.Exit("invalid base URL", codes.ParamsError)
-	}
-
-	if revokeErr := client.Logout(
-		ctx,
-		record.Tokens.ClientTokens().RefreshToken,
-	); revokeErr != nil &&
-		!revokedAlready(revokeErr) {
-		return cli.Exit("failed to revoke credentials - try again", codes.ClientError)
-	}
-
-	if deleteErr := credential.Delete(); deleteErr != nil {
-		return cli.Exit("failed to delete credentials - remove the file manually", codes.OutputError)
-	}
-
-	_, _ = fmt.Fprintln(os.Stderr, logoutMessage)
-
-	return nil
-}
-
-func revokedAlready(err error) bool {
-	if errors.Is(err, clientgo.ErrSessionExpired) {
-		return true
-	}
-
-	apiErr, ok := restkit.AsAPIError(err)
-
-	return ok && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden)
 }

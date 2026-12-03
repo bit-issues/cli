@@ -19,7 +19,7 @@ func TestOnlySDKWritesStdout(t *testing.T) {
 	}
 
 	root := filepath.Join(filepath.Dir(file), "..")
-	for _, dir := range []string{"mcp", "commands"} {
+	for _, dir := range []string{"mcp", "commands", "bitissues", "auth"} {
 		guarded := 0
 		walkErr := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry os.DirEntry, err error) error {
 			if err != nil {
