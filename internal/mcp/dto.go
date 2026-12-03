@@ -1,23 +1,13 @@
 package mcp
 
 import (
-	"strconv"
-	"strings"
-
 	clientgo "github.com/bit-issues/client-go"
+
+	"github.com/bit-issues/cli/internal/mcp/render"
 )
 
 const (
-	TruncateLength  = 2000
-	truncatedMarker = " [truncated]"
-	maxOffset       = 100000
-	// MaxResultBytes bounds the rendered tool result so a page of long
-	// content stays within the MCP client output budget (Claude Code's
-	// 25,000-token default and the hosted ~150,000-char limit). fitBudget
-	// measures the same indented JSON that textResult returns; the
-	// structuredContent is compact and therefore smaller, so both stay under
-	// the budget even for multi-byte CJK content.
-	MaxResultBytes = 48 * 1024
+	maxOffset = 100000
 )
 
 // ListProjectsIn is the input of list_projects.
@@ -188,7 +178,7 @@ func taskFrom(source clientgo.TaskResponse) Task {
 		ProjectSlug: source.ProjectSlug,
 		Number:      source.Number,
 		Title:       source.Title,
-		Description: truncateText(source.Description),
+		Description: render.TruncateText(source.Description),
 		Priority:    source.Priority,
 		Status:      source.Status,
 		Kind:        source.Kind,
@@ -214,73 +204,8 @@ func commentFrom(source clientgo.CommentResponse) Comment {
 	return Comment{
 		ID:        source.ID,
 		Author:    userBriefFrom(source.Author),
-		Content:   truncateText(source.Content),
+		Content:   render.TruncateText(source.Content),
 		CreatedAt: source.CreatedAt,
 		UpdatedAt: source.UpdatedAt,
 	}
-}
-
-func truncateText(value string) string {
-	runes := []rune(value)
-	if len(runes) <= TruncateLength {
-		return value
-	}
-
-	return string(runes[:TruncateLength]) + truncatedMarker
-}
-
-func pageNote(offset, shown, total int) string {
-	if offset+shown >= total {
-		return ""
-	}
-
-	return "Showing " + strconv.Itoa(offset+shown) + " of " + strconv.Itoa(total) + "; use offset to page"
-}
-
-// listNote renders the pagination note for a kept prefix of a fetched page. When
-// items were dropped to fit the budget it also carries the budget note. The list
-// handlers call it both inside fitBudget's measuring callback and for the final
-// result, so the measured bytes match the rendered note.
-func listNote(offset, kept, total, requested int) string {
-	note := pageNote(offset, kept, total)
-	if kept < requested {
-		return joinNote(note, budgetNote(kept))
-	}
-
-	return note
-}
-
-// fitBudget returns the longest prefix of items whose marshaled form (produced
-// by marshal) fits MaxResultBytes, and reports whether any item was dropped.
-func fitBudget[T any](items []T, marshal func([]T) ([]byte, error)) ([]T, bool) {
-	kept := len(items)
-	for kept > 0 {
-		data, err := marshal(items[:kept])
-		if err == nil && len(data) <= MaxResultBytes {
-			break
-		}
-
-		kept--
-	}
-
-	return items[:kept], kept < len(items)
-}
-
-// budgetNote tells the model a page was trimmed to fit the result budget so it
-// narrows the query instead of reading a silently short page.
-func budgetNote(kept int) string {
-	return "output truncated to " + strconv.Itoa(kept) +
-		" items to fit the result budget; narrow the query or use offset"
-}
-
-// joinNote joins the non-empty note fragments of a list result into one note.
-func joinNote(notes ...string) string {
-	parts := make([]string, 0, len(notes))
-	for _, note := range notes {
-		if note != "" {
-			parts = append(parts, note)
-		}
-	}
-
-	return strings.Join(parts, "; ")
 }

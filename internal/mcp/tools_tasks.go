@@ -10,6 +10,10 @@ import (
 	clientgo "github.com/bit-issues/client-go"
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bit-issues/cli/internal/mcp/render"
+	"github.com/bit-issues/cli/internal/mcp/tool"
+	"github.com/bit-issues/cli/internal/mcp/toolerr"
 )
 
 const (
@@ -27,11 +31,11 @@ func addTaskTools(
 	opts Options,
 ) {
 	mcpsdk.AddTool(server,
-		newTool("list_tasks", listTasksTitle, listTasksDesc, schemas["list_tasks"]),
+		tool.New("list_tasks", listTasksTitle, listTasksDesc, schemas["list_tasks"]),
 		listTasksHandler(session, opts),
 	)
 	mcpsdk.AddTool(server,
-		newTool("get_task", getTaskTitle, getTaskDesc, schemas["get_task"]),
+		tool.New("get_task", getTaskTitle, getTaskDesc, schemas["get_task"]),
 		getTaskHandler(session, opts),
 	)
 }
@@ -68,7 +72,11 @@ func listTasksHandler(
 
 		var list clientgo.TaskListResponse
 		if err := session.Do(ctx, http.MethodGet, tasksPath, query, nil, &list); err != nil {
-			return nil, ListTasksOut{}, MapError(err, "use list_projects to find a project slug", opts.StaticMode)
+			return nil, ListTasksOut{}, toolerr.MapError(
+				err,
+				"use list_projects to find a project slug",
+				opts.StaticMode,
+			)
 		}
 
 		tasks := make([]Task, 0, len(list.Items))
@@ -77,13 +85,13 @@ func listTasksHandler(
 		}
 
 		requested := len(tasks)
-		tasks, _ = fitBudget(tasks, func(sub []Task) ([]byte, error) {
-			return marshalIndented(ListTasksOut{
+		tasks, _ = render.FitBudget(tasks, func(sub []Task) ([]byte, error) {
+			return render.MarshalIndented(ListTasksOut{
 				Tasks:  sub,
 				Total:  list.Total,
 				Limit:  limit,
 				Offset: offset,
-				Note:   listNote(offset, len(sub), list.Total, requested),
+				Note:   render.ListNote(offset, len(sub), list.Total, requested),
 			})
 		})
 
@@ -92,10 +100,10 @@ func listTasksHandler(
 			Total:  list.Total,
 			Limit:  limit,
 			Offset: offset,
-			Note:   listNote(offset, len(tasks), list.Total, requested),
+			Note:   render.ListNote(offset, len(tasks), list.Total, requested),
 		}
 
-		return textResult(out), out, nil
+		return render.TextResult(out), out, nil
 	}
 }
 
@@ -111,11 +119,11 @@ func ensureProject(ctx context.Context, session *clientgo.Session, project strin
 	if err == nil {
 		return nil
 	}
-	if IsNotFound(err) {
-		return fmt.Errorf("%w: %s; use list_projects", ErrProjectNotFound, project)
+	if toolerr.IsNotFound(err) {
+		return fmt.Errorf("%w: %s; use list_projects", toolerr.ErrProjectNotFound, project)
 	}
 
-	return MapError(err, "use list_projects", opts.StaticMode)
+	return fmt.Errorf("%w", toolerr.MapError(err, "use list_projects", opts.StaticMode))
 }
 
 func taskQuery(in ListTasksIn, search string, limit, offset int) url.Values {
@@ -160,7 +168,7 @@ func getTaskHandler(
 		if byID == byNumber {
 			return nil, TaskResult{}, fmt.Errorf(
 				"%w: provide either id or project plus number; use list_tasks",
-				ErrInvalidArguments,
+				toolerr.ErrInvalidArguments,
 			)
 		}
 
@@ -177,15 +185,15 @@ func getTaskHandler(
 			task, err = session.GetTaskByNumber(ctx, in.Project, in.Number)
 		}
 		if err != nil {
-			if IsNotFound(err) {
-				return nil, TaskResult{}, fmt.Errorf("%w: %s; use list_tasks", ErrTaskNotFound, ref)
+			if toolerr.IsNotFound(err) {
+				return nil, TaskResult{}, fmt.Errorf("%w: %s; use list_tasks", toolerr.ErrTaskNotFound, ref)
 			}
 
-			return nil, TaskResult{}, MapError(err, "use list_tasks", opts.StaticMode)
+			return nil, TaskResult{}, toolerr.MapError(err, "use list_tasks", opts.StaticMode)
 		}
 
 		out := TaskResult{Task: taskFrom(*task)}
 
-		return textResult(out), out, nil
+		return render.TextResult(out), out, nil
 	}
 }

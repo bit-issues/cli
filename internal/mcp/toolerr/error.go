@@ -1,4 +1,6 @@
-package mcp
+// Package toolerr classifies client-go errors into sanitized, actionable tool
+// errors. The upstream response body is never echoed.
+package toolerr
 
 import (
 	"errors"
