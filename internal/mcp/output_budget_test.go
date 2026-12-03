@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/bit-issues/cli/internal/mcp"
+	"github.com/bit-issues/cli/internal/mcp/dto"
+	"github.com/bit-issues/cli/internal/mcp/listtaskcomments"
 	"github.com/bit-issues/cli/internal/mcp/render"
 	clientgo "github.com/bit-issues/client-go"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -36,12 +38,14 @@ func TestPageNoteUsesRetainedCount(t *testing.T) {
 func TestHundredCJKCommentsFitBudget(t *testing.T) {
 	t.Parallel()
 
-	comments := make([]mcp.Comment, cjkCommentCount)
+	comments := make([]dto.Comment, cjkCommentCount)
 	for i := range comments {
-		comments[i] = mcp.Comment{ID: int64(i + 1), Content: strings.Repeat("漢", cjkRuneCount)}
+		comments[i] = dto.Comment{ID: int64(i + 1), Content: strings.Repeat("漢", cjkRuneCount)}
 	}
 
-	full, err := json.Marshal(mcp.ListCommentsOut{Comments: comments, Total: cjkCommentCount, Limit: cjkCommentCount})
+	full, err := json.Marshal(
+		listtaskcomments.Output{Comments: comments, Total: cjkCommentCount, Limit: cjkCommentCount},
+	)
 	if err != nil {
 		t.Fatalf("marshal full page: %v", err)
 	}
@@ -49,8 +53,8 @@ func TestHundredCJKCommentsFitBudget(t *testing.T) {
 		t.Fatalf("fixture too small: full page = %d bytes, want > %d", len(full), render.MaxResultBytes)
 	}
 
-	kept, dropped := render.FitBudget(comments, func(sub []mcp.Comment) ([]byte, error) {
-		return json.Marshal(mcp.ListCommentsOut{Comments: sub, Total: cjkCommentCount, Limit: cjkCommentCount})
+	kept, dropped := render.FitBudget(comments, func(sub []dto.Comment) ([]byte, error) {
+		return json.Marshal(listtaskcomments.Output{Comments: sub, Total: cjkCommentCount, Limit: cjkCommentCount})
 	})
 	if !dropped {
 		t.Fatal("expected trailing comments dropped to fit the budget")
@@ -59,7 +63,7 @@ func TestHundredCJKCommentsFitBudget(t *testing.T) {
 		t.Fatalf("kept = %d, want a non-empty proper prefix of %d", len(kept), cjkCommentCount)
 	}
 
-	data, err := json.Marshal(mcp.ListCommentsOut{Comments: kept, Total: cjkCommentCount, Limit: cjkCommentCount})
+	data, err := json.Marshal(listtaskcomments.Output{Comments: kept, Total: cjkCommentCount, Limit: cjkCommentCount})
 	if err != nil {
 		t.Fatalf("marshal kept page: %v", err)
 	}
@@ -74,13 +78,13 @@ func TestHundredCJKCommentsFitBudget(t *testing.T) {
 func TestBudgetMeasuredOnRenderedEncoding(t *testing.T) {
 	t.Parallel()
 
-	var matching []mcp.Comment
+	var matching []dto.Comment
 	for size := 1; size <= 4000; size++ {
-		comments := make([]mcp.Comment, 100)
+		comments := make([]dto.Comment, 100)
 		for i := range comments {
-			comments[i] = mcp.Comment{ID: int64(i + 1), Content: strings.Repeat("a", size)}
+			comments[i] = dto.Comment{ID: int64(i + 1), Content: strings.Repeat("a", size)}
 		}
-		out := mcp.ListCommentsOut{Comments: comments, Total: len(comments), Limit: len(comments)}
+		out := listtaskcomments.Output{Comments: comments, Total: len(comments), Limit: len(comments)}
 		compact, err := json.Marshal(out)
 		if err != nil {
 			t.Fatalf("marshal compact: %v", err)
@@ -98,8 +102,8 @@ func TestBudgetMeasuredOnRenderedEncoding(t *testing.T) {
 		t.Fatal("could not construct a compact-under/rendered-over page")
 	}
 
-	kept, dropped := render.FitBudget(matching, func(sub []mcp.Comment) ([]byte, error) {
-		return render.MarshalIndented(mcp.ListCommentsOut{
+	kept, dropped := render.FitBudget(matching, func(sub []dto.Comment) ([]byte, error) {
+		return render.MarshalIndented(listtaskcomments.Output{
 			Comments: sub,
 			Total:    len(matching),
 			Limit:    len(matching),
@@ -116,9 +120,9 @@ func TestBudgetMeasuredOnRenderedEncoding(t *testing.T) {
 func TestSmallPageFitsWithoutDropping(t *testing.T) {
 	t.Parallel()
 
-	comments := []mcp.Comment{{ID: 1, Content: "short"}, {ID: 2, Content: "also short"}}
+	comments := []dto.Comment{{ID: 1, Content: "short"}, {ID: 2, Content: "also short"}}
 
-	kept, dropped := render.FitBudget(comments, func(sub []mcp.Comment) ([]byte, error) {
+	kept, dropped := render.FitBudget(comments, func(sub []dto.Comment) ([]byte, error) {
 		return json.Marshal(sub)
 	})
 	if dropped {
@@ -132,7 +136,7 @@ func TestSmallPageFitsWithoutDropping(t *testing.T) {
 func TestEmptyPageFitsWithoutDropping(t *testing.T) {
 	t.Parallel()
 
-	kept, dropped := render.FitBudget([]mcp.Comment{}, func(sub []mcp.Comment) ([]byte, error) {
+	kept, dropped := render.FitBudget([]dto.Comment{}, func(sub []dto.Comment) ([]byte, error) {
 		return json.Marshal(sub)
 	})
 	if dropped || len(kept) != 0 {
@@ -143,7 +147,7 @@ func TestEmptyPageFitsWithoutDropping(t *testing.T) {
 func TestBudgetFallsBackToEmptyOnMarshalError(t *testing.T) {
 	t.Parallel()
 
-	kept, dropped := render.FitBudget([]mcp.Comment{{ID: 1}}, func([]mcp.Comment) ([]byte, error) {
+	kept, dropped := render.FitBudget([]dto.Comment{{ID: 1}}, func([]dto.Comment) ([]byte, error) {
 		return nil, errors.New("marshal failed")
 	})
 	if !dropped {
@@ -160,15 +164,15 @@ func TestBudgetFallsBackToEmptyOnMarshalError(t *testing.T) {
 func TestFitBudgetMeasuresBudgetNote(t *testing.T) {
 	t.Parallel()
 
-	comments := make([]mcp.Comment, 100)
+	comments := make([]dto.Comment, 100)
 	for i := range comments {
-		comments[i] = mcp.Comment{ID: int64(i + 1), Content: strings.Repeat("a", 1000)}
+		comments[i] = dto.Comment{ID: int64(i + 1), Content: strings.Repeat("a", 1000)}
 	}
 	requested := len(comments)
 	total := len(comments)
 
-	kept, dropped := render.FitBudget(comments, func(sub []mcp.Comment) ([]byte, error) {
-		return render.MarshalIndented(mcp.ListCommentsOut{
+	kept, dropped := render.FitBudget(comments, func(sub []dto.Comment) ([]byte, error) {
+		return render.MarshalIndented(listtaskcomments.Output{
 			Comments: sub,
 			Total:    total,
 			Limit:    total,
@@ -179,7 +183,7 @@ func TestFitBudgetMeasuresBudgetNote(t *testing.T) {
 		t.Fatal("expected comments dropped to fit the budget")
 	}
 
-	out := mcp.ListCommentsOut{
+	out := listtaskcomments.Output{
 		Comments: kept,
 		Total:    total,
 		Limit:    total,
