@@ -3,8 +3,8 @@ module github.com/bit-issues/cli
 go 1.25.7
 
 require (
-	github.com/bit-issues/client-go v0.0.0-20261124044531-faf8f021da2b
-	github.com/capcom6/go-restkit v0.0.2-0.20261122001925-99eb78fe0c2a
+	github.com/bit-issues/client-go v0.0.1
+	github.com/capcom6/go-restkit v0.0.2
 	github.com/go-core-fx/cli-logger v0.0.1
 	github.com/google/jsonschema-go v0.4.3
 	github.com/joho/godotenv v1.5.1

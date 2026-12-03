@@ -11,6 +11,10 @@ import (
 	clientgo "github.com/bit-issues/client-go"
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bit-issues/cli/internal/mcp/render"
+	"github.com/bit-issues/cli/internal/mcp/tool"
+	"github.com/bit-issues/cli/internal/mcp/toolerr"
 )
 
 const (
@@ -28,11 +32,11 @@ func addProjectTools(
 	opts Options,
 ) {
 	mcpsdk.AddTool(server,
-		newTool("list_projects", listProjectsTitle, listProjectsDesc, schemas["list_projects"]),
+		tool.New("list_projects", listProjectsTitle, listProjectsDesc, schemas["list_projects"]),
 		listProjectsHandler(session, opts),
 	)
 	mcpsdk.AddTool(server,
-		newTool("get_project", getProjectTitle, getProjectDesc, schemas["get_project"]),
+		tool.New("get_project", getProjectTitle, getProjectDesc, schemas["get_project"]),
 		getProjectHandler(session, opts),
 	)
 }
@@ -61,7 +65,7 @@ func listProjectsHandler(
 			Total int                `json:"total"`
 		}
 		if err := session.Do(ctx, http.MethodGet, projectsPath, query, nil, &body); err != nil {
-			return nil, ListProjectsOut{}, MapError(err, "check the server configuration", opts.StaticMode)
+			return nil, ListProjectsOut{}, toolerr.MapError(err, "check the server configuration", opts.StaticMode)
 		}
 
 		projects := make([]Project, 0, len(body.Items))
@@ -70,13 +74,13 @@ func listProjectsHandler(
 		}
 
 		requested := len(projects)
-		projects, _ = fitBudget(projects, func(sub []Project) ([]byte, error) {
-			return marshalIndented(ListProjectsOut{
+		projects, _ = render.FitBudget(projects, func(sub []Project) ([]byte, error) {
+			return render.MarshalIndented(ListProjectsOut{
 				Projects: sub,
 				Total:    body.Total,
 				Limit:    limit,
 				Offset:   offset,
-				Note:     listNote(offset, len(sub), body.Total, requested),
+				Note:     render.ListNote(offset, len(sub), body.Total, requested),
 			})
 		})
 
@@ -85,10 +89,10 @@ func listProjectsHandler(
 			Total:    body.Total,
 			Limit:    limit,
 			Offset:   offset,
-			Note:     listNote(offset, len(projects), body.Total, requested),
+			Note:     render.ListNote(offset, len(projects), body.Total, requested),
 		}
 
-		return textResult(out), out, nil
+		return render.TextResult(out), out, nil
 	}
 }
 
@@ -103,15 +107,19 @@ func getProjectHandler(
 	) (*mcpsdk.CallToolResult, ProjectResult, error) {
 		project, err := session.GetProject(ctx, in.Slug)
 		if err != nil {
-			if IsNotFound(err) {
-				return nil, ProjectResult{}, fmt.Errorf("%w: %s; use list_projects", ErrProjectNotFound, in.Slug)
+			if toolerr.IsNotFound(err) {
+				return nil, ProjectResult{}, fmt.Errorf(
+					"%w: %s; use list_projects",
+					toolerr.ErrProjectNotFound,
+					in.Slug,
+				)
 			}
 
-			return nil, ProjectResult{}, MapError(err, "use list_projects", opts.StaticMode)
+			return nil, ProjectResult{}, toolerr.MapError(err, "use list_projects", opts.StaticMode)
 		}
 
 		out := ProjectResult{Project: projectFrom(*project)}
 
-		return textResult(out), out, nil
+		return render.TextResult(out), out, nil
 	}
 }

@@ -8,6 +8,10 @@ import (
 	clientgo "github.com/bit-issues/client-go"
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bit-issues/cli/internal/mcp/render"
+	"github.com/bit-issues/cli/internal/mcp/tool"
+	"github.com/bit-issues/cli/internal/mcp/toolerr"
 )
 
 const (
@@ -24,11 +28,11 @@ func addCommentTools(
 	opts Options,
 ) {
 	mcpsdk.AddTool(server,
-		newTool("list_task_comments", listCommentsTitle, listCommentsDesc, schemas["list_task_comments"]),
+		tool.New("list_task_comments", listCommentsTitle, listCommentsDesc, schemas["list_task_comments"]),
 		listCommentsHandler(session, opts),
 	)
 	mcpsdk.AddTool(server,
-		newTool("get_comment", getCommentTitle, getCommentDesc, schemas["get_comment"]),
+		tool.New("get_comment", getCommentTitle, getCommentDesc, schemas["get_comment"]),
 		getCommentHandler(session, opts),
 	)
 }
@@ -59,13 +63,13 @@ func listCommentsHandler(
 		}
 
 		requested := len(comments)
-		comments, _ = fitBudget(comments, func(sub []Comment) ([]byte, error) {
-			return marshalIndented(ListCommentsOut{
+		comments, _ = render.FitBudget(comments, func(sub []Comment) ([]byte, error) {
+			return render.MarshalIndented(ListCommentsOut{
 				Comments: sub,
 				Total:    total,
 				Limit:    limit,
 				Offset:   offset,
-				Note:     listNote(offset, len(sub), total, requested),
+				Note:     render.ListNote(offset, len(sub), total, requested),
 			})
 		})
 
@@ -74,10 +78,10 @@ func listCommentsHandler(
 			Total:    total,
 			Limit:    limit,
 			Offset:   offset,
-			Note:     listNote(offset, len(comments), total, requested),
+			Note:     render.ListNote(offset, len(comments), total, requested),
 		}
 
-		return textResult(out), out, nil
+		return render.TextResult(out), out, nil
 	}
 }
 
@@ -99,22 +103,22 @@ func getCommentHandler(
 			if item.ID == in.CommentID {
 				out := CommentResult{Comment: commentFrom(item)}
 
-				return textResult(out), out, nil
+				return render.TextResult(out), out, nil
 			}
 		}
 
 		return nil, CommentResult{}, fmt.Errorf(
 			"%w: %s; use list_task_comments",
-			ErrCommentNotFound,
+			toolerr.ErrCommentNotFound,
 			strconv.FormatInt(in.CommentID, 10),
 		)
 	}
 }
 
 func taskDetailsError(err error, taskID int64, opts Options) error {
-	if IsNotFound(err) {
-		return fmt.Errorf("%w: %s; use list_tasks", ErrTaskNotFound, strconv.FormatInt(taskID, 10))
+	if toolerr.IsNotFound(err) {
+		return fmt.Errorf("%w: %s; use list_tasks", toolerr.ErrTaskNotFound, strconv.FormatInt(taskID, 10))
 	}
 
-	return MapError(err, "use list_tasks", opts.StaticMode)
+	return fmt.Errorf("%w", toolerr.MapError(err, "use list_tasks", opts.StaticMode))
 }

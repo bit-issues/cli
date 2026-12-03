@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bit-issues/cli/internal/mcp"
+	"github.com/bit-issues/cli/internal/mcp/render"
 	clientgo "github.com/bit-issues/client-go"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -21,10 +22,10 @@ const (
 func TestPageNoteUsesRetainedCount(t *testing.T) {
 	t.Parallel()
 
-	if got := mcp.PageNoteForTest(0, 8, 200); got != "Showing 8 of 200; use offset to page" {
+	if got := render.PageNote(0, 8, 200); got != "Showing 8 of 200; use offset to page" {
 		t.Fatalf("pageNote(0, 8, 200) = %q, want the retained count", got)
 	}
-	if got := mcp.PageNoteForTest(100, 100, 200); got != "" {
+	if got := render.PageNote(100, 100, 200); got != "" {
 		t.Fatalf("pageNote(100, 100, 200) = %q, want empty for the last page", got)
 	}
 }
@@ -44,11 +45,11 @@ func TestHundredCJKCommentsFitBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal full page: %v", err)
 	}
-	if len(full) <= mcp.MaxResultBytes {
-		t.Fatalf("fixture too small: full page = %d bytes, want > %d", len(full), mcp.MaxResultBytes)
+	if len(full) <= render.MaxResultBytes {
+		t.Fatalf("fixture too small: full page = %d bytes, want > %d", len(full), render.MaxResultBytes)
 	}
 
-	kept, dropped := mcp.FitBudgetForTest(comments, func(sub []mcp.Comment) ([]byte, error) {
+	kept, dropped := render.FitBudget(comments, func(sub []mcp.Comment) ([]byte, error) {
 		return json.Marshal(mcp.ListCommentsOut{Comments: sub, Total: cjkCommentCount, Limit: cjkCommentCount})
 	})
 	if !dropped {
@@ -62,8 +63,8 @@ func TestHundredCJKCommentsFitBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal kept page: %v", err)
 	}
-	if len(data) > mcp.MaxResultBytes {
-		t.Errorf("trimmed page = %d bytes, want <= %d", len(data), mcp.MaxResultBytes)
+	if len(data) > render.MaxResultBytes {
+		t.Errorf("trimmed page = %d bytes, want <= %d", len(data), render.MaxResultBytes)
 	}
 }
 
@@ -84,11 +85,11 @@ func TestBudgetMeasuredOnRenderedEncoding(t *testing.T) {
 		if err != nil {
 			t.Fatalf("marshal compact: %v", err)
 		}
-		rendered, err := mcp.MarshalIndentedForTest(out)
+		rendered, err := render.MarshalIndented(out)
 		if err != nil {
 			t.Fatalf("marshal rendered: %v", err)
 		}
-		if len(compact) < mcp.MaxResultBytes && len(rendered) > mcp.MaxResultBytes {
+		if len(compact) < render.MaxResultBytes && len(rendered) > render.MaxResultBytes {
 			matching = comments
 			break
 		}
@@ -97,8 +98,8 @@ func TestBudgetMeasuredOnRenderedEncoding(t *testing.T) {
 		t.Fatal("could not construct a compact-under/rendered-over page")
 	}
 
-	kept, dropped := mcp.FitBudgetForTest(matching, func(sub []mcp.Comment) ([]byte, error) {
-		return mcp.MarshalIndentedForTest(mcp.ListCommentsOut{
+	kept, dropped := render.FitBudget(matching, func(sub []mcp.Comment) ([]byte, error) {
+		return render.MarshalIndented(mcp.ListCommentsOut{
 			Comments: sub,
 			Total:    len(matching),
 			Limit:    len(matching),
@@ -117,7 +118,7 @@ func TestSmallPageFitsWithoutDropping(t *testing.T) {
 
 	comments := []mcp.Comment{{ID: 1, Content: "short"}, {ID: 2, Content: "also short"}}
 
-	kept, dropped := mcp.FitBudgetForTest(comments, func(sub []mcp.Comment) ([]byte, error) {
+	kept, dropped := render.FitBudget(comments, func(sub []mcp.Comment) ([]byte, error) {
 		return json.Marshal(sub)
 	})
 	if dropped {
@@ -131,7 +132,7 @@ func TestSmallPageFitsWithoutDropping(t *testing.T) {
 func TestEmptyPageFitsWithoutDropping(t *testing.T) {
 	t.Parallel()
 
-	kept, dropped := mcp.FitBudgetForTest([]mcp.Comment{}, func(sub []mcp.Comment) ([]byte, error) {
+	kept, dropped := render.FitBudget([]mcp.Comment{}, func(sub []mcp.Comment) ([]byte, error) {
 		return json.Marshal(sub)
 	})
 	if dropped || len(kept) != 0 {
@@ -142,7 +143,7 @@ func TestEmptyPageFitsWithoutDropping(t *testing.T) {
 func TestBudgetFallsBackToEmptyOnMarshalError(t *testing.T) {
 	t.Parallel()
 
-	kept, dropped := mcp.FitBudgetForTest([]mcp.Comment{{ID: 1}}, func([]mcp.Comment) ([]byte, error) {
+	kept, dropped := render.FitBudget([]mcp.Comment{{ID: 1}}, func([]mcp.Comment) ([]byte, error) {
 		return nil, errors.New("marshal failed")
 	})
 	if !dropped {
@@ -166,12 +167,12 @@ func TestFitBudgetMeasuresBudgetNote(t *testing.T) {
 	requested := len(comments)
 	total := len(comments)
 
-	kept, dropped := mcp.FitBudgetForTest(comments, func(sub []mcp.Comment) ([]byte, error) {
-		return mcp.MarshalIndentedForTest(mcp.ListCommentsOut{
+	kept, dropped := render.FitBudget(comments, func(sub []mcp.Comment) ([]byte, error) {
+		return render.MarshalIndented(mcp.ListCommentsOut{
 			Comments: sub,
 			Total:    total,
 			Limit:    total,
-			Note:     mcp.ListNoteForTest(0, len(sub), total, requested),
+			Note:     render.ListNote(0, len(sub), total, requested),
 		})
 	})
 	if !dropped {
@@ -182,14 +183,14 @@ func TestFitBudgetMeasuresBudgetNote(t *testing.T) {
 		Comments: kept,
 		Total:    total,
 		Limit:    total,
-		Note:     mcp.ListNoteForTest(0, len(kept), total, requested),
+		Note:     render.ListNote(0, len(kept), total, requested),
 	}
-	rendered, err := mcp.MarshalIndentedForTest(out)
+	rendered, err := render.MarshalIndented(out)
 	if err != nil {
 		t.Fatalf("marshal final result: %v", err)
 	}
-	if len(rendered) > mcp.MaxResultBytes {
-		t.Errorf("final rendered result = %d bytes, want <= %d", len(rendered), mcp.MaxResultBytes)
+	if len(rendered) > render.MaxResultBytes {
+		t.Errorf("final rendered result = %d bytes, want <= %d", len(rendered), render.MaxResultBytes)
 	}
 	if !strings.Contains(out.Note, "output truncated") {
 		t.Errorf("budget note missing from %q", out.Note)
@@ -252,8 +253,8 @@ func TestListProjectsFinalResultFitsBudget(t *testing.T) {
 	if !ok {
 		t.Fatalf("first content is %T, want *TextContent", result.Content[0])
 	}
-	if len(text.Text) > mcp.MaxResultBytes {
-		t.Errorf("rendered result = %d bytes, want <= %d", len(text.Text), mcp.MaxResultBytes)
+	if len(text.Text) > render.MaxResultBytes {
+		t.Errorf("rendered result = %d bytes, want <= %d", len(text.Text), render.MaxResultBytes)
 	}
 	if !strings.Contains(text.Text, "output truncated") {
 		t.Error("budget note missing from rendered result")

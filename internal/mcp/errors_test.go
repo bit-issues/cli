@@ -8,19 +8,21 @@ import (
 	"testing"
 
 	"github.com/bit-issues/cli/internal/mcp"
+	"github.com/bit-issues/cli/internal/mcp/render"
+	"github.com/bit-issues/cli/internal/mcp/toolerr"
 	clientgo "github.com/bit-issues/client-go"
 	restkit "github.com/capcom6/go-restkit"
 )
 
 const (
 	secretBodyMarker = "SECRET_UPSTREAM_BODY"
-	longTextLength   = mcp.TruncateLength + 64
+	longTextLength   = render.TruncateLength + 64
 )
 
 func TestMapErrorSessionExpired(t *testing.T) {
 	t.Parallel()
 
-	err := mcp.MapError(clientgo.ErrSessionExpired, "run 'bitissues-cli auth login'", false)
+	err := toolerr.MapError(clientgo.ErrSessionExpired, "run 'bitissues-cli auth login'", false)
 	if !errors.Is(err, clientgo.ErrSessionExpired) {
 		t.Errorf("error = %v, want ErrSessionExpired", err)
 	}
@@ -32,7 +34,7 @@ func TestMapErrorSessionExpired(t *testing.T) {
 func TestMapErrorNetworkBlipIsNotSessionExpired(t *testing.T) {
 	t.Parallel()
 
-	err := mcp.MapError(
+	err := toolerr.MapError(
 		&restkit.InfrastructureError{Err: errors.New("dial failed"), URL: "http://backend"},
 		"use list_tasks",
 		false,
@@ -40,7 +42,7 @@ func TestMapErrorNetworkBlipIsNotSessionExpired(t *testing.T) {
 	if errors.Is(err, clientgo.ErrSessionExpired) {
 		t.Errorf("network blip mapped to session expired: %v", err)
 	}
-	if !errors.Is(err, mcp.ErrBackendUnreachable) {
+	if !errors.Is(err, toolerr.ErrBackendUnreachable) {
 		t.Errorf("error = %v, want ErrBackendUnreachable", err)
 	}
 }
@@ -58,30 +60,35 @@ func TestMapErrorByStatus(t *testing.T) {
 		{
 			name:     "bad request",
 			status:   http.StatusBadRequest,
-			want:     mcp.ErrInvalidRequest,
+			want:     toolerr.ErrInvalidRequest,
 			contains: "check the tool arguments",
 		},
 		{
 			name:     "unauthorized file mode",
 			status:   http.StatusUnauthorized,
-			want:     mcp.ErrNotAuthenticated,
+			want:     toolerr.ErrNotAuthenticated,
 			contains: "auth login",
 		},
 		{
 			name:       "unauthorized static mode",
 			status:     http.StatusUnauthorized,
 			staticMode: true,
-			want:       mcp.ErrNotAuthenticated,
+			want:       toolerr.ErrNotAuthenticated,
 			contains:   "BITISSUES_TOKEN",
 		},
-		{name: "forbidden", status: http.StatusForbidden, want: mcp.ErrForbidden, contains: "forbidden"},
+		{name: "forbidden", status: http.StatusForbidden, want: toolerr.ErrForbidden, contains: "forbidden"},
 		{
 			name:     "server error",
 			status:   http.StatusInternalServerError,
-			want:     mcp.ErrBackendError,
+			want:     toolerr.ErrBackendError,
 			contains: "backend error",
 		},
-		{name: "gateway error", status: http.StatusBadGateway, want: mcp.ErrBackendError, contains: "backend error"},
+		{
+			name:     "gateway error",
+			status:   http.StatusBadGateway,
+			want:     toolerr.ErrBackendError,
+			contains: "backend error",
+		},
 	}
 
 	for _, tt := range tests {
@@ -93,7 +100,7 @@ func TestMapErrorByStatus(t *testing.T) {
 				URL:        "http://backend/api/v1/tasks",
 				Body:       []byte(secretBodyMarker),
 			}
-			err := mcp.MapError(cause, "run 'bitissues-cli auth login'", tt.staticMode)
+			err := toolerr.MapError(cause, "run 'bitissues-cli auth login'", tt.staticMode)
 
 			if !errors.Is(err, tt.want) {
 				t.Errorf("error = %v, want %v", err, tt.want)
@@ -116,13 +123,13 @@ func TestMapErrorUnauthorizedUsesReauthHint(t *testing.T) {
 
 	const misleadingHint = "use list_tasks"
 
-	err := mcp.MapError(&restkit.APIError{
+	err := toolerr.MapError(&restkit.APIError{
 		StatusCode: http.StatusUnauthorized,
 		URL:        "http://backend/api/v1/tasks",
 		Body:       []byte(secretBodyMarker),
 	}, misleadingHint, false)
 
-	if !errors.Is(err, mcp.ErrNotAuthenticated) {
+	if !errors.Is(err, toolerr.ErrNotAuthenticated) {
 		t.Errorf("error = %v, want ErrNotAuthenticated", err)
 	}
 	if !strings.Contains(err.Error(), "auth login") {
@@ -136,10 +143,10 @@ func TestMapErrorUnauthorizedUsesReauthHint(t *testing.T) {
 func TestIsNotFound(t *testing.T) {
 	t.Parallel()
 
-	if !mcp.IsNotFound(&restkit.APIError{StatusCode: http.StatusNotFound}) {
+	if !toolerr.IsNotFound(&restkit.APIError{StatusCode: http.StatusNotFound}) {
 		t.Error("404 not recognized")
 	}
-	if mcp.IsNotFound(&restkit.APIError{StatusCode: http.StatusForbidden}) {
+	if toolerr.IsNotFound(&restkit.APIError{StatusCode: http.StatusForbidden}) {
 		t.Error("403 recognized as not found")
 	}
 }
