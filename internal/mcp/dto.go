@@ -6,10 +6,6 @@ import (
 	"github.com/bit-issues/cli/internal/mcp/render"
 )
 
-const (
-	maxOffset = 100000
-)
-
 // ListProjectsIn is the input of list_projects.
 type ListProjectsIn struct {
 	Search string `json:"search,omitempty"`

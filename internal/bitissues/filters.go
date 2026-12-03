@@ -1,4 +1,4 @@
-package mcp
+package bitissues
 
 import (
 	"errors"
@@ -9,12 +9,18 @@ import (
 )
 
 const (
-	defaultLimit = 20
-	maxLimit     = 100
-	minLimit     = 1
-	defaultSort  = "-created_at"
-	stripChars   = `+-<>()~*"@`
+	// DefaultLimit is the page size used when the caller passes zero.
+	DefaultLimit = 20
+	// MaxLimit is the largest accepted page size.
+	MaxLimit = 100
+	// MinLimit is the smallest accepted page size.
+	MinLimit = 1
+	// MaxOffset bounds the accepted page offset.
+	MaxOffset = 100000
+	// DefaultSort is the sort applied when the caller passes an unknown key.
+	DefaultSort = "-created_at"
 
+	stripChars     = `+-<>()~*"@`
 	statusValues   = "New, Open, In Progress, Resolved, Closed, Reopened, Invalid, Duplicate, Wontfix, On Hold"
 	priorityValues = "Trivial, Minor, Major, Critical, Blocker"
 )
@@ -79,11 +85,11 @@ func JoinCSV(values []string) string {
 func ClampLimit(limit int) int {
 	switch {
 	case limit == 0:
-		return defaultLimit
-	case limit < minLimit:
-		return minLimit
-	case limit > maxLimit:
-		return maxLimit
+		return DefaultLimit
+	case limit < MinLimit:
+		return MinLimit
+	case limit > MaxLimit:
+		return MaxLimit
 	default:
 		return limit
 	}
@@ -96,6 +102,6 @@ func NormalizeSort(sort string) string {
 		"due_date", "-due_date", "status", "-status":
 		return sort
 	default:
-		return defaultSort
+		return DefaultSort
 	}
 }

@@ -19,12 +19,6 @@ const (
 )
 
 var (
-	// ErrProjectNotFound classifies a failed project slug pre-flight.
-	ErrProjectNotFound = errors.New("project not found")
-	// ErrTaskNotFound classifies a missing task lookup.
-	ErrTaskNotFound = errors.New("task not found")
-	// ErrCommentNotFound classifies a missing comment lookup.
-	ErrCommentNotFound = errors.New("comment not found")
 	// ErrInvalidArguments classifies a tool call with unusable arguments.
 	ErrInvalidArguments = errors.New("invalid arguments")
 	// ErrInvalidRequest classifies an upstream 400 response.

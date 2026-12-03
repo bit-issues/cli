@@ -1,4 +1,4 @@
-package mcp_test
+package bitissues_test
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/bit-issues/cli/internal/mcp"
+	"github.com/bit-issues/cli/internal/bitissues"
 )
 
 const (
@@ -46,7 +46,7 @@ func TestSanitizeSearchGoldenVectors(t *testing.T) {
 		t.Run(vector.Name, func(t *testing.T) {
 			t.Parallel()
 
-			got := mcp.SanitizeSearch(vector.Input)
+			got := bitissues.SanitizeSearch(vector.Input)
 			if got != vector.Expected {
 				t.Errorf("SanitizeSearch(%q) = %q, want %q", vector.Input, got, vector.Expected)
 			}
@@ -81,10 +81,10 @@ func TestFilterValidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if err := mcp.ValidateStatuses(tt.statuses); err != nil {
+			if err := bitissues.ValidateStatuses(tt.statuses); err != nil {
 				t.Errorf("ValidateStatuses(%v) = %v, want nil", tt.statuses, err)
 			}
-			if err := mcp.ValidatePriorities(tt.priorities); err != nil {
+			if err := bitissues.ValidatePriorities(tt.priorities); err != nil {
 				t.Errorf("ValidatePriorities(%v) = %v, want nil", tt.priorities, err)
 			}
 		})
@@ -99,9 +99,9 @@ func TestFilterRejectsInvalidEnums(t *testing.T) {
 		values   []string
 		validate func([]string) error
 	}{
-		{name: "lowercase status", values: []string{"in progress"}, validate: mcp.ValidateStatuses},
-		{name: "unknown status", values: []string{"New", "Nope"}, validate: mcp.ValidateStatuses},
-		{name: "lowercase priority", values: []string{"minor"}, validate: mcp.ValidatePriorities},
+		{name: "lowercase status", values: []string{"in progress"}, validate: bitissues.ValidateStatuses},
+		{name: "unknown status", values: []string{"New", "Nope"}, validate: bitissues.ValidateStatuses},
+		{name: "lowercase priority", values: []string{"minor"}, validate: bitissues.ValidatePriorities},
 	}
 
 	for _, tt := range tests {
@@ -133,7 +133,7 @@ func TestClampLimit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := mcp.ClampLimit(tt.input); got != tt.want {
+			if got := bitissues.ClampLimit(tt.input); got != tt.want {
 				t.Errorf("ClampLimit(%d) = %d, want %d", tt.input, got, tt.want)
 			}
 		})
@@ -158,7 +158,7 @@ func TestNormalizeSort(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := mcp.NormalizeSort(tt.input); got != tt.want {
+			if got := bitissues.NormalizeSort(tt.input); got != tt.want {
 				t.Errorf("NormalizeSort(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
