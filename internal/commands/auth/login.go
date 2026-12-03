@@ -8,11 +8,10 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"time"
 
+	authsvc "github.com/bit-issues/cli/internal/auth"
 	"github.com/bit-issues/cli/internal/cli/codes"
 	"github.com/bit-issues/cli/internal/config"
-	"github.com/bit-issues/cli/internal/credential"
 	clientgo "github.com/bit-issues/client-go"
 	restkit "github.com/capcom6/go-restkit"
 	"github.com/urfave/cli/v3"
@@ -68,33 +67,16 @@ func runLogin(ctx context.Context, cmd *cli.Command) error {
 		return cli.Exit("failed to read password from the TTY", codes.ParamsError)
 	}
 
-	client, err := clientgo.New(cfg.BaseURL)
+	record, err := authsvc.Login(ctx, cfg, email, password)
 	if err != nil {
-		return cli.Exit("invalid base URL", codes.ParamsError)
-	}
+		if errors.Is(err, authsvc.ErrSaveFailed) {
+			return cli.Exit("failed to save credentials - run auth login again", codes.OutputError)
+		}
 
-	result, err := client.Login(ctx, email, password)
-	if err != nil {
 		return cli.Exit(loginError(err), codes.ClientError)
 	}
 
-	record := credential.Credentials{
-		BaseURL: credential.CanonicalURL(cfg.BaseURL),
-		Tokens:  credential.TokenPairFrom(result.Tokens),
-		Profile: credential.Profile{
-			ID:     result.User.ID,
-			Email:  result.User.Email,
-			Name:   result.User.Name,
-			Role:   result.User.Role,
-			Status: result.User.Status,
-		},
-		SavedAt: time.Now().UTC(),
-	}
-	if saveErr := credential.Save(record); saveErr != nil {
-		return cli.Exit("failed to save credentials - run auth login again", codes.OutputError)
-	}
-
-	_, _ = fmt.Fprintln(cmd.Root().Writer, "logged in as "+result.User.Email)
+	_, _ = fmt.Fprintln(cmd.Root().Writer, "logged in as "+record.Profile.Email)
 
 	return nil
 }
