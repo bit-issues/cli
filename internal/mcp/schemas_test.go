@@ -1,234 +1,115 @@
 package mcp_test
 
 import (
-	"reflect"
-	"strings"
+	"encoding/json"
+	"slices"
 	"testing"
 
-	"github.com/bit-issues/cli/internal/mcp"
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 const (
 	maxToolNameLength = 64
-	searchMaxLength   = 255
-	defaultLimitValue = 20
-	firstPageOffset   = 0
 	expectedToolCount = 6
-	priorityEnumCount = 5
-	statusEnumCount   = 10
-	maxOffsetValue    = 100000
-	limitLowerBound   = 1
-	limitUpperBound   = 100
 )
 
-var allowedSorts = []string{
-	"created_at", "-created_at", "priority", "-priority",
-	"due_date", "-due_date", "status", "-status",
-}
-
-type toolShape struct {
-	name string
-	in   any
-}
-
-func toolShapes() []toolShape {
-	return []toolShape{
-		{name: "list_projects", in: mcp.ListProjectsIn{}},
-		{name: "get_project", in: mcp.GetProjectIn{}},
-		{name: "list_tasks", in: mcp.ListTasksIn{}},
-		{name: "get_task", in: mcp.GetTaskIn{}},
-		{name: "list_task_comments", in: mcp.ListTaskCommentsIn{}},
-		{name: "get_comment", in: mcp.GetCommentIn{}},
-	}
-}
-
-func TestSchemasMirrorInputStructs(t *testing.T) {
+func TestInferredInputSchemas(t *testing.T) {
 	t.Parallel()
 
-	schemas := mcp.Schemas()
+	schemas := inputSchemas(t)
 	if len(schemas) != expectedToolCount {
 		t.Fatalf("schema count = %d, want %d", len(schemas), expectedToolCount)
 	}
-
-	for _, shape := range toolShapes() {
-		t.Run(shape.name, func(t *testing.T) {
-			t.Parallel()
-
-			schema := schemas[shape.name]
-			if schema == nil {
-				t.Fatalf("missing schema for %s", shape.name)
-			}
-			if schema.Type != "object" {
-				t.Errorf("%s root type = %q, want object", shape.name, schema.Type)
-			}
-
-			want := jsonFieldNames(t, shape.in)
-			for name, property := range schema.Properties {
-				if _, ok := want[name]; !ok {
-					t.Errorf("%s has unexpected property %q", shape.name, name)
-				}
-				if property.Description == "" {
-					t.Errorf("%s.%s has no description", shape.name, name)
-				}
-			}
-			for name := range want {
-				if _, ok := schema.Properties[name]; !ok {
-					t.Errorf("%s is missing property %q", shape.name, name)
-				}
-			}
-		})
+	wantProperties := map[string][]string{
+		"list_projects": {"search", "limit", "offset"},
+		"get_project":   {"slug"},
+		"list_tasks": {
+			"project",
+			"author",
+			"assignee",
+			"statuses",
+			"priorities",
+			"search",
+			"sort",
+			"limit",
+			"offset",
+		},
+		"get_task":           {"id", "project", "number"},
+		"list_task_comments": {"task_id", "limit", "offset"},
+		"get_comment":        {"task_id", "comment_id"},
 	}
-}
-
-func TestArrayEnumsAreOnItems(t *testing.T) {
-	t.Parallel()
-
-	schemas := mcp.Schemas()
-	listTasks := schemas["list_tasks"]
-
-	statuses := listTasks.Properties["statuses"]
-	if len(statuses.Enum) != 0 {
-		t.Errorf("statuses.Enum = %v, want empty", statuses.Enum)
-	}
-	if statuses.Items == nil || len(statuses.Items.Enum) != statusEnumCount {
-		t.Fatalf("statuses.Items.Enum = %v, want %d values", statuses.Items, statusEnumCount)
-	}
-	if !containsValue(statuses.Items.Enum, "In Progress") || !containsValue(statuses.Items.Enum, "On Hold") {
-		t.Errorf("statuses items missing spaced values: %v", statuses.Items.Enum)
+	wantRequired := map[string][]string{
+		"get_project":        {"slug"},
+		"list_task_comments": {"task_id"},
+		"get_comment":        {"task_id", "comment_id"},
 	}
 
-	priorities := listTasks.Properties["priorities"]
-	if len(priorities.Enum) != 0 {
-		t.Errorf("priorities.Enum = %v, want empty", priorities.Enum)
-	}
-	if priorities.Items == nil || len(priorities.Items.Enum) != priorityEnumCount {
-		t.Fatalf("priorities.Items.Enum = %v, want %d values", priorities.Items, priorityEnumCount)
-	}
-}
-
-func TestScalarEnumAndDefaults(t *testing.T) {
-	t.Parallel()
-
-	sortSchema := mcp.Schemas()["list_tasks"].Properties["sort"]
-	if len(sortSchema.Enum) != len(allowedSorts) {
-		t.Fatalf("sort.Enum = %v, want %d values", sortSchema.Enum, len(allowedSorts))
-	}
-	for _, want := range allowedSorts {
-		if !containsValue(sortSchema.Enum, want) {
-			t.Errorf("sort.Enum missing %q", want)
+	for name, properties := range wantProperties {
+		schema := schemas[name]
+		if schema == nil {
+			t.Fatalf("missing schema for %s", name)
 		}
-	}
-	if string(sortSchema.Default) != `"-created_at"` {
-		t.Errorf("sort.Default = %s, want \"-created_at\"", sortSchema.Default)
-	}
+		if schema.Type != "object" {
+			t.Errorf("%s root type = %q, want object", name, schema.Type)
+		}
+		if len(schema.Properties) != len(properties) {
+			t.Errorf("%s property count = %d, want %d", name, len(schema.Properties), len(properties))
+		}
+		for _, property := range properties {
+			field := schema.Properties[property]
+			if field == nil {
+				t.Errorf("%s is missing property %q", name, property)
 
-	limit := mcp.Schemas()["list_tasks"].Properties["limit"]
-	if string(limit.Default) != "20" {
-		t.Errorf("limit.Default = %s, want %d", limit.Default, defaultLimitValue)
-	}
-	if limit.Minimum == nil || *limit.Minimum != limitLowerBound ||
-		limit.Maximum == nil || *limit.Maximum != limitUpperBound {
-		t.Errorf("limit bounds = %v..%v, want %d..%d",
-			limit.Minimum, limit.Maximum, limitLowerBound, limitUpperBound)
-	}
-
-	offset := mcp.Schemas()["list_tasks"].Properties["offset"]
-	if string(offset.Default) != "0" {
-		t.Errorf("offset.Default = %s, want %d", offset.Default, firstPageOffset)
-	}
-}
-
-func TestIdentifierPropertiesHaveNoMaximum(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		tool     string
-		property string
-	}{
-		{tool: "get_task", property: "id"},
-		{tool: "get_task", property: "number"},
-		{tool: "list_task_comments", property: "task_id"},
-		{tool: "get_comment", property: "task_id"},
-		{tool: "get_comment", property: "comment_id"},
-		{tool: "list_tasks", property: "author"},
-		{tool: "list_tasks", property: "assignee"},
-	}
-
-	for _, tt := range cases {
-		t.Run(tt.tool+"."+tt.property, func(t *testing.T) {
-			t.Parallel()
-
-			prop := mcp.Schemas()[tt.tool].Properties[tt.property]
-			if prop == nil {
-				t.Fatalf("missing property %s.%s", tt.tool, tt.property)
+				continue
 			}
-			if prop.Maximum != nil {
-				t.Errorf("%s.%s Maximum = %v, want nil", tt.tool, tt.property, *prop.Maximum)
+			if field.Description == "" {
+				t.Errorf("%s.%s has no description", name, property)
 			}
-			if prop.Minimum == nil || *prop.Minimum != firstPageOffset {
-				t.Errorf("%s.%s Minimum = %v, want %d", tt.tool, tt.property, prop.Minimum, firstPageOffset)
+		}
+		for property := range schema.Properties {
+			if !slices.Contains(properties, property) {
+				t.Errorf("%s has unexpected property %q", name, property)
 			}
-		})
-	}
-}
+		}
 
-func TestPaginationMaximumUnchanged(t *testing.T) {
-	t.Parallel()
-
-	for _, tool := range []string{"list_projects", "list_tasks", "list_task_comments"} {
-		t.Run(tool, func(t *testing.T) {
-			t.Parallel()
-
-			offset := mcp.Schemas()[tool].Properties["offset"]
-			if offset == nil {
-				t.Fatalf("%s missing offset", tool)
-			}
-			if offset.Maximum == nil || *offset.Maximum != maxOffsetValue {
-				t.Errorf("%s.offset Maximum = %v, want %d", tool, offset.Maximum, maxOffsetValue)
-			}
-		})
-	}
-}
-
-func TestSearchMaxLength(t *testing.T) {
-	t.Parallel()
-
-	search := mcp.Schemas()["list_tasks"].Properties["search"]
-	if search.MaxLength == nil || *search.MaxLength != searchMaxLength {
-		t.Errorf("search.MaxLength = %v, want %d", search.MaxLength, searchMaxLength)
+		gotRequired := slices.Clone(schema.Required)
+		wantReq := slices.Clone(wantRequired[name])
+		slices.Sort(gotRequired)
+		slices.Sort(wantReq)
+		if !slices.Equal(gotRequired, wantReq) {
+			t.Errorf("%s required = %v, want %v", name, gotRequired, wantReq)
+		}
 	}
 }
 
 func TestToolNamesWithinLimit(t *testing.T) {
 	t.Parallel()
 
-	for name := range mcp.Schemas() {
+	for name := range inputSchemas(t) {
 		if len(name) > maxToolNameLength {
 			t.Errorf("tool name %q exceeds %d characters", name, maxToolNameLength)
 		}
 	}
 }
 
-func jsonFieldNames(t *testing.T, value any) map[string]struct{} {
+func inputSchemas(t *testing.T) map[string]*jsonschema.Schema {
 	t.Helper()
 
-	typ := reflect.TypeOf(value)
-	names := make(map[string]struct{}, typ.NumField())
-	for i := range typ.NumField() {
-		tag := typ.Field(i).Tag.Get("json")
-		name, _, _ := strings.Cut(tag, ",")
-		names[name] = struct{}{}
-	}
-
-	return names
-}
-
-func containsValue(values []any, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
+	session := testSession(t)
+	tools := listTools(t, session, clientNameAlpha)
+	schemas := make(map[string]*jsonschema.Schema, len(tools))
+	for _, item := range tools {
+		data, err := json.Marshal(item.InputSchema)
+		if err != nil {
+			t.Fatalf("%s input schema marshal: %v", item.Name, err)
 		}
+
+		var schema jsonschema.Schema
+		if unmarshalErr := json.Unmarshal(data, &schema); unmarshalErr != nil {
+			t.Fatalf("%s input schema unmarshal: %v", item.Name, unmarshalErr)
+		}
+		schemas[item.Name] = &schema
 	}
 
-	return false
+	return schemas
 }

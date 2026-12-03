@@ -7,6 +7,13 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/bit-issues/cli/internal/bitissues"
+	"github.com/bit-issues/cli/internal/mcp/getcomment"
+	"github.com/bit-issues/cli/internal/mcp/getproject"
+	"github.com/bit-issues/cli/internal/mcp/gettask"
+	"github.com/bit-issues/cli/internal/mcp/listprojects"
+	"github.com/bit-issues/cli/internal/mcp/listtaskcomments"
+	"github.com/bit-issues/cli/internal/mcp/listtasks"
+	"github.com/bit-issues/cli/internal/mcp/tool"
 )
 
 const serverName = "bitissues"
@@ -25,12 +32,20 @@ func NewServer(session *clientgo.Session, opts Options) *mcpsdk.Server {
 	impl.Version = opts.Version
 
 	server := mcpsdk.NewServer(&impl, nil)
-	svc := bitissues.New(session)
-	schemas := Schemas()
-
-	addProjectTools(server, svc, schemas, opts)
-	addTaskTools(server, svc, schemas, opts)
-	addCommentTools(server, svc, schemas, opts)
+	for _, item := range tools(bitissues.New(session), opts.StaticMode) {
+		item.Register(server)
+	}
 
 	return server
+}
+
+func tools(svc *bitissues.Service, staticMode bool) []tool.Tool {
+	return []tool.Tool{
+		listprojects.New(svc, staticMode),
+		getproject.New(svc, staticMode),
+		listtasks.New(svc, staticMode),
+		gettask.New(svc, staticMode),
+		listtaskcomments.New(svc, staticMode),
+		getcomment.New(svc, staticMode),
+	}
 }

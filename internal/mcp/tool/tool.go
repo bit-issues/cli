@@ -1,14 +1,18 @@
-// Package tool builds the read-only MCP tool definitions shared by the tools.
+// Package tool builds and registers the read-only MCP tools.
 package tool
 
 import (
-	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// New builds a read-only, idempotent, open-world MCP tool with a title and
-// input schema.
-func New(name, title, description string, schema *jsonschema.Schema) *mcpsdk.Tool {
+// Tool is one MCP tool contributed to the server.
+type Tool interface {
+	Register(server *mcpsdk.Server)
+}
+
+// New builds a read-only, idempotent, open-world MCP tool with a title. The
+// input schema is inferred from the handler's input struct tags.
+func New(name, title, description string) *mcpsdk.Tool {
 	readOnly := true
 	idempotent := true
 	openWorld := true
@@ -25,7 +29,6 @@ func New(name, title, description string, schema *jsonschema.Schema) *mcpsdk.Too
 	tool.Name = name
 	tool.Title = title
 	tool.Description = description
-	tool.InputSchema = schema
 	tool.Annotations = &annotations
 
 	return &tool

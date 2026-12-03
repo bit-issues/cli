@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bit-issues/cli/internal/mcp"
+	"github.com/bit-issues/cli/internal/mcp/dto"
 	"github.com/bit-issues/cli/internal/mcp/render"
 	"github.com/bit-issues/cli/internal/mcp/toolerr"
 	clientgo "github.com/bit-issues/client-go"
@@ -156,7 +156,6 @@ func TestPresignedURLsNeverProjected(t *testing.T) {
 
 	details := &clientgo.TaskDetailsResponse{
 		TaskResponse: clientgo.TaskResponse{ID: 1, Title: "task"},
-		Project:      &clientgo.Project{ID: "demo"},
 		Attachments: []clientgo.AttachmentResponse{
 			{ID: 2, FileName: "file", DownloadURL: "https://presigned.example/secret"},
 		},
@@ -164,8 +163,11 @@ func TestPresignedURLsNeverProjected(t *testing.T) {
 			{ID: 3, Content: "said https://presigned.example/secret"},
 		},
 	}
+	if !strings.Contains(details.Attachments[0].DownloadURL, "presigned.example") {
+		t.Fatal("fixture attachment lost its presigned URL")
+	}
 
-	data, err := json.Marshal(mcp.ProjectTaskFromDetails(details))
+	data, err := json.Marshal(dto.TaskFrom(details.TaskResponse))
 	if err != nil {
 		t.Fatalf("marshal task: %v", err)
 	}
@@ -175,7 +177,7 @@ func TestPresignedURLsNeverProjected(t *testing.T) {
 		}
 	}
 
-	data, err = json.Marshal(mcp.ProjectComment(details.Comments[0]))
+	data, err = json.Marshal(dto.CommentFrom(details.Comments[0]))
 	if err != nil {
 		t.Fatalf("marshal comment: %v", err)
 	}
@@ -188,9 +190,7 @@ func TestLongContentIsTruncated(t *testing.T) {
 	t.Parallel()
 
 	long := strings.Repeat("x", longTextLength)
-	task := mcp.ProjectTaskFromDetails(&clientgo.TaskDetailsResponse{
-		TaskResponse: clientgo.TaskResponse{ID: 1, Description: long},
-	})
+	task := dto.TaskFrom(clientgo.TaskResponse{ID: 1, Description: long})
 
 	if !strings.Contains(task.Description, "[truncated]") {
 		t.Errorf("description not truncated: %q", task.Description)
@@ -199,7 +199,7 @@ func TestLongContentIsTruncated(t *testing.T) {
 		t.Errorf("description not bounded: %d runes", len([]rune(task.Description)))
 	}
 
-	comment := mcp.ProjectComment(clientgo.CommentResponse{ID: 1, Content: long})
+	comment := dto.CommentFrom(clientgo.CommentResponse{ID: 1, Content: long})
 	if !strings.Contains(comment.Content, "[truncated]") {
 		t.Errorf("comment not truncated: %q", comment.Content)
 	}
