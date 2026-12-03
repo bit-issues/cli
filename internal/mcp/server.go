@@ -5,6 +5,8 @@ package mcp
 import (
 	clientgo "github.com/bit-issues/client-go"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bit-issues/cli/internal/bitissues"
 )
 
 const serverName = "bitissues"
@@ -23,19 +25,12 @@ func NewServer(session *clientgo.Session, opts Options) *mcpsdk.Server {
 	impl.Version = opts.Version
 
 	server := mcpsdk.NewServer(&impl, nil)
+	svc := bitissues.New(session)
 	schemas := Schemas()
 
-	addProjectTools(server, session, schemas, opts)
-	addTaskTools(server, session, schemas, opts)
-	addCommentTools(server, session, schemas, opts)
+	addProjectTools(server, svc, schemas, opts)
+	addTaskTools(server, svc, schemas, opts)
+	addCommentTools(server, svc, schemas, opts)
 
 	return server
-}
-
-func clampOffset(offset int) int {
-	if offset < 0 {
-		return 0
-	}
-
-	return offset
 }

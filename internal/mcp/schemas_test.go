@@ -17,6 +17,8 @@ const (
 	priorityEnumCount = 5
 	statusEnumCount   = 10
 	maxOffsetValue    = 100000
+	limitLowerBound   = 1
+	limitUpperBound   = 100
 )
 
 var allowedSorts = []string{

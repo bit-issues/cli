@@ -5,6 +5,8 @@ import (
 	"strconv"
 
 	"github.com/google/jsonschema-go/jsonschema"
+
+	"github.com/bit-issues/cli/internal/bitissues"
 )
 
 const (
@@ -45,8 +47,8 @@ func Schemas() map[string]*jsonschema.Schema {
 	return map[string]*jsonschema.Schema{
 		"list_projects": objectSchema(map[string]*jsonschema.Schema{
 			propSearch: stringProperty(descProjSearch),
-			propLimit:  intProperty(descLimit, defaultLimit, 1, maxLimit),
-			propOffset: intProperty(descOffset, 0, 0, maxOffset),
+			propLimit:  intProperty(descLimit, bitissues.DefaultLimit, 1, bitissues.MaxLimit),
+			propOffset: intProperty(descOffset, 0, 0, bitissues.MaxOffset),
 		}),
 		"get_project": objectSchema(map[string]*jsonschema.Schema{
 			"slug": stringProperty(descSlug),
@@ -59,8 +61,8 @@ func Schemas() map[string]*jsonschema.Schema {
 		}),
 		"list_task_comments": objectSchema(map[string]*jsonschema.Schema{
 			propTaskID: identifierProperty(descCommentsID),
-			propLimit:  intProperty(descLimit, defaultLimit, 1, maxLimit),
-			propOffset: intProperty(descOffset, 0, 0, maxOffset),
+			propLimit:  intProperty(descLimit, bitissues.DefaultLimit, 1, bitissues.MaxLimit),
+			propOffset: intProperty(descOffset, 0, 0, bitissues.MaxOffset),
 		}, propTaskID),
 		"get_comment": objectSchema(map[string]*jsonschema.Schema{
 			propTaskID:   identifierProperty(descTaskID),
@@ -88,8 +90,8 @@ func listTasksSchema() *jsonschema.Schema {
 		"priorities": enumArrayProperty(descPriorities, priorities),
 		propSearch:   stringProperty(descSearch),
 		"sort":       enumProperty(descSort, sorts, json.RawMessage(`"-created_at"`)),
-		propLimit:    intProperty(descLimit, defaultLimit, 1, maxLimit),
-		propOffset:   intProperty(descOffset, 0, 0, maxOffset),
+		propLimit:    intProperty(descLimit, bitissues.DefaultLimit, 1, bitissues.MaxLimit),
+		propOffset:   intProperty(descOffset, 0, 0, bitissues.MaxOffset),
 	})
 }
 

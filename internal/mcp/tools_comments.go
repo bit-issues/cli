@@ -2,13 +2,14 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
-	clientgo "github.com/bit-issues/client-go"
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bit-issues/cli/internal/bitissues"
 	"github.com/bit-issues/cli/internal/mcp/render"
 	"github.com/bit-issues/cli/internal/mcp/tool"
 	"github.com/bit-issues/cli/internal/mcp/toolerr"
@@ -23,22 +24,22 @@ const (
 
 func addCommentTools(
 	server *mcpsdk.Server,
-	session *clientgo.Session,
+	svc *bitissues.Service,
 	schemas map[string]*jsonschema.Schema,
 	opts Options,
 ) {
 	mcpsdk.AddTool(server,
 		tool.New("list_task_comments", listCommentsTitle, listCommentsDesc, schemas["list_task_comments"]),
-		listCommentsHandler(session, opts),
+		listCommentsHandler(svc, opts),
 	)
 	mcpsdk.AddTool(server,
 		tool.New("get_comment", getCommentTitle, getCommentDesc, schemas["get_comment"]),
-		getCommentHandler(session, opts),
+		getCommentHandler(svc, opts),
 	)
 }
 
 func listCommentsHandler(
-	session *clientgo.Session,
+	svc *bitissues.Service,
 	opts Options,
 ) mcpsdk.ToolHandlerFor[ListTaskCommentsIn, ListCommentsOut] {
 	return func(
@@ -46,19 +47,21 @@ func listCommentsHandler(
 		_ *mcpsdk.CallToolRequest,
 		in ListTaskCommentsIn,
 	) (*mcpsdk.CallToolResult, ListCommentsOut, error) {
-		details, err := session.GetTaskDetails(ctx, in.TaskID)
+		page, err := svc.ListComments(ctx, in.TaskID, in.Limit, in.Offset)
 		if err != nil {
-			return nil, ListCommentsOut{}, taskDetailsError(err, in.TaskID, opts)
+			if toolerr.IsNotFound(err) {
+				return nil, ListCommentsOut{}, fmt.Errorf(
+					"%w: %s; use list_tasks",
+					bitissues.ErrTaskNotFound,
+					strconv.FormatInt(in.TaskID, 10),
+				)
+			}
+
+			return nil, ListCommentsOut{}, toolerr.MapError(err, "use list_tasks", opts.StaticMode)
 		}
 
-		limit := ClampLimit(in.Limit)
-		offset := clampOffset(in.Offset)
-		total := len(details.Comments)
-		start := min(offset, total)
-		end := min(start+limit, total)
-
-		comments := make([]Comment, 0, end-start)
-		for _, item := range details.Comments[start:end] {
+		comments := make([]Comment, 0, len(page.Items))
+		for _, item := range page.Items {
 			comments = append(comments, commentFrom(item))
 		}
 
@@ -66,19 +69,19 @@ func listCommentsHandler(
 		comments, _ = render.FitBudget(comments, func(sub []Comment) ([]byte, error) {
 			return render.MarshalIndented(ListCommentsOut{
 				Comments: sub,
-				Total:    total,
-				Limit:    limit,
-				Offset:   offset,
-				Note:     render.ListNote(offset, len(sub), total, requested),
+				Total:    page.Total,
+				Limit:    page.Limit,
+				Offset:   page.Offset,
+				Note:     render.ListNote(page.Offset, len(sub), page.Total, requested),
 			})
 		})
 
 		out := ListCommentsOut{
 			Comments: comments,
-			Total:    total,
-			Limit:    limit,
-			Offset:   offset,
-			Note:     render.ListNote(offset, len(comments), total, requested),
+			Total:    page.Total,
+			Limit:    page.Limit,
+			Offset:   page.Offset,
+			Note:     render.ListNote(page.Offset, len(comments), page.Total, requested),
 		}
 
 		return render.TextResult(out), out, nil
@@ -86,7 +89,7 @@ func listCommentsHandler(
 }
 
 func getCommentHandler(
-	session *clientgo.Session,
+	svc *bitissues.Service,
 	opts Options,
 ) mcpsdk.ToolHandlerFor[GetCommentIn, CommentResult] {
 	return func(
@@ -94,31 +97,24 @@ func getCommentHandler(
 		_ *mcpsdk.CallToolRequest,
 		in GetCommentIn,
 	) (*mcpsdk.CallToolResult, CommentResult, error) {
-		details, err := session.GetTaskDetails(ctx, in.TaskID)
+		comment, err := svc.GetComment(ctx, in.TaskID, in.CommentID)
 		if err != nil {
-			return nil, CommentResult{}, taskDetailsError(err, in.TaskID, opts)
-		}
-
-		for _, item := range details.Comments {
-			if item.ID == in.CommentID {
-				out := CommentResult{Comment: commentFrom(item)}
-
-				return render.TextResult(out), out, nil
+			switch {
+			case errors.Is(err, bitissues.ErrCommentNotFound):
+				return nil, CommentResult{}, fmt.Errorf("%w; use list_task_comments", err)
+			case toolerr.IsNotFound(err):
+				return nil, CommentResult{}, fmt.Errorf(
+					"%w: %s; use list_tasks",
+					bitissues.ErrTaskNotFound,
+					strconv.FormatInt(in.TaskID, 10),
+				)
+			default:
+				return nil, CommentResult{}, toolerr.MapError(err, "use list_tasks", opts.StaticMode)
 			}
 		}
 
-		return nil, CommentResult{}, fmt.Errorf(
-			"%w: %s; use list_task_comments",
-			toolerr.ErrCommentNotFound,
-			strconv.FormatInt(in.CommentID, 10),
-		)
-	}
-}
+		out := CommentResult{Comment: commentFrom(comment)}
 
-func taskDetailsError(err error, taskID int64, opts Options) error {
-	if toolerr.IsNotFound(err) {
-		return fmt.Errorf("%w: %s; use list_tasks", toolerr.ErrTaskNotFound, strconv.FormatInt(taskID, 10))
+		return render.TextResult(out), out, nil
 	}
-
-	return fmt.Errorf("%w", toolerr.MapError(err, "use list_tasks", opts.StaticMode))
 }
