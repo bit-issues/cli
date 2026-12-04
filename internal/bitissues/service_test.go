@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/bit-issues/cli/internal/bitissues"
@@ -32,6 +33,67 @@ func TestListProjectsClampsAndForwardsFilters(t *testing.T) {
 	}
 	if page.Total != 1 || page.Limit != 20 || page.Offset != 0 || len(page.Items) != 1 {
 		t.Errorf("page = %+v, want one item with clamped paging", page)
+	}
+}
+
+func TestEnsureProject(t *testing.T) {
+	t.Parallel()
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"demo","name":"Demo"}`))
+	}))
+	t.Cleanup(backend.Close)
+
+	svc := newService(t, backend)
+
+	t.Run("empty slug", func(t *testing.T) {
+		t.Parallel()
+
+		if err := svc.EnsureProject(t.Context(), ""); err != nil {
+			t.Errorf("EnsureProject error = %v, want nil", err)
+		}
+	})
+
+	t.Run("existing project", func(t *testing.T) {
+		t.Parallel()
+
+		if err := svc.EnsureProject(t.Context(), "demo"); err != nil {
+			t.Errorf("EnsureProject error = %v, want nil", err)
+		}
+	})
+}
+
+func TestEnsureProjectMissing(t *testing.T) {
+	t.Parallel()
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer backend.Close()
+
+	if err := newService(t, backend).EnsureProject(t.Context(), "missing"); err == nil {
+		t.Error("EnsureProject error = nil, want error for missing project")
+	}
+}
+
+func TestListProjectsCapsOffset(t *testing.T) {
+	t.Parallel()
+
+	var gotOffset string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotOffset = r.URL.Query().Get("offset")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[],"total":0}`))
+	}))
+	defer backend.Close()
+
+	page, err := newService(t, backend).ListProjects(t.Context(), "", 0, bitissues.MaxOffset+1)
+	if err != nil {
+		t.Fatalf("ListProjects: %v", err)
+	}
+	if want := strconv.Itoa(bitissues.MaxOffset); gotOffset != want || page.Offset != bitissues.MaxOffset {
+		t.Errorf("offset = query %q page %d, want %q/%d", gotOffset, page.Offset, want, bitissues.MaxOffset)
 	}
 }
 

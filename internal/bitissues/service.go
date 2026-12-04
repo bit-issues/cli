@@ -109,8 +109,11 @@ func (s *Service) EnsureProject(ctx context.Context, project string) error {
 	}
 
 	_, err := s.session.GetProject(ctx, project)
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
 
-	return fmt.Errorf("%w", err)
+	return nil
 }
 
 // ListTasks validates the filters and returns one page of tasks.
@@ -233,6 +236,9 @@ func taskListQuery(q TaskQuery, search string, limit, offset int) url.Values {
 func clampOffset(offset int) int {
 	if offset < 0 {
 		return 0
+	}
+	if offset > MaxOffset {
+		return MaxOffset
 	}
 
 	return offset

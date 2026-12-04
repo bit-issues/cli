@@ -76,7 +76,7 @@ func runLogin(ctx context.Context, cmd *cli.Command) error {
 		return cli.Exit(loginError(err), codes.ClientError)
 	}
 
-	_, _ = fmt.Fprintln(cmd.Root().Writer, "logged in as "+record.Profile.Email)
+	_, _ = fmt.Fprintln(cmd.Root().ErrWriter, "logged in as "+record.Profile.Email)
 
 	return nil
 }

@@ -8,7 +8,10 @@ import (
 	"testing"
 )
 
-var forbiddenStdout = regexp.MustCompile(`os\.Stdout|\bfmt\.Print(?:f|ln)?\(|\bprintln\(`)
+var (
+	forbiddenStdout = regexp.MustCompile(`os\.Stdout|\bfmt\.Print(?:f|ln)?\(|\bprintln\(`)
+	forbiddenFprint = regexp.MustCompile(`\bfmt\.Fprint(?:f|ln)?\(\s*[^,\n]*\.Writer\b`)
+)
 
 func TestOnlySDKWritesStdout(t *testing.T) {
 	t.Parallel()
@@ -35,6 +38,9 @@ func TestOnlySDKWritesStdout(t *testing.T) {
 			}
 			if found := forbiddenStdout.Find(data); found != nil {
 				t.Errorf("%s writes to stdout outside the SDK: %s", path, found)
+			}
+			if found := forbiddenFprint.Find(data); found != nil {
+				t.Errorf("%s writes to a non-stderr writer: %s", path, found)
 			}
 
 			return nil
