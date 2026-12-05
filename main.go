@@ -9,8 +9,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/capcom6/go-cli-template/internal"
-	"github.com/capcom6/go-cli-template/internal/cli/codes"
+	"github.com/bit-issues/cli/internal"
+	"github.com/bit-issues/cli/internal/cli/codes"
 	logger "github.com/go-core-fx/cli-logger"
 	"github.com/joho/godotenv"
 	"github.com/urfave/cli/v3"
@@ -32,7 +32,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "failed to load .env file")
 	}
 
-	log := logger.NewDefault()
+	log := internal.NewLogger(os.Args)
 
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	ctx := logger.WithLogger(rootCtx, log)
