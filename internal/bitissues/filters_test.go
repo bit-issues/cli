@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	clientgo "github.com/bit-issues/client-go"
 
 	"github.com/bit-issues/cli/internal/bitissues"
 )
@@ -115,6 +118,22 @@ func TestFilterRejectsInvalidEnums(t *testing.T) {
 	}
 }
 
+func TestFilterErrorsUseClientGoValues(t *testing.T) {
+	t.Parallel()
+
+	t.Run("status", func(t *testing.T) {
+		t.Parallel()
+
+		assertAllowedValues(t, bitissues.ValidateStatuses([]string{"Nope"}), clientgo.AllStatuses())
+	})
+
+	t.Run("priority", func(t *testing.T) {
+		t.Parallel()
+
+		assertAllowedValues(t, bitissues.ValidatePriorities([]string{"Nope"}), clientgo.AllPriorities())
+	})
+}
+
 func TestClampLimit(t *testing.T) {
 	t.Parallel()
 
@@ -143,15 +162,20 @@ func TestClampLimit(t *testing.T) {
 func TestNormalizeSort(t *testing.T) {
 	t.Parallel()
 
+	defaultSort := string(clientgo.DefaultSort)
 	tests := []struct {
 		name  string
 		input string
 		want  string
 	}{
-		{name: "default", input: "", want: "-created_at"},
-		{name: "ascending", input: "created_at", want: "created_at"},
-		{name: "descending priority", input: "-priority", want: "-priority"},
-		{name: "invalid", input: "bogus", want: "-created_at"},
+		{name: "default", input: "", want: defaultSort},
+		{name: "ascending", input: string(clientgo.SortCreatedAtAsc), want: string(clientgo.SortCreatedAtAsc)},
+		{
+			name:  "descending priority",
+			input: string(clientgo.SortPriorityDesc),
+			want:  string(clientgo.SortPriorityDesc),
+		},
+		{name: "invalid", input: "bogus", want: defaultSort},
 	}
 
 	for _, tt := range tests {
@@ -162,6 +186,29 @@ func TestNormalizeSort(t *testing.T) {
 				t.Errorf("NormalizeSort(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func assertAllowedValues[T ~string](t *testing.T, err error, want []T) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatal("validation accepted an invalid enum value")
+	}
+
+	_, rendered, ok := strings.Cut(err.Error(), "allowed values: ")
+	if !ok {
+		t.Fatalf("error lacks allowed values: %v", err)
+	}
+
+	got := strings.Split(rendered, ", ")
+	if len(got) != len(want) {
+		t.Fatalf("allowed values = %v, want %v", got, want)
+	}
+	for i, value := range want {
+		if got[i] != string(value) {
+			t.Errorf("allowed value %d = %q, want %q", i, got[i], value)
+		}
 	}
 }
 

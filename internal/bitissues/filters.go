@@ -17,12 +17,8 @@ const (
 	MinLimit = 1
 	// MaxOffset bounds the accepted page offset.
 	MaxOffset = 100000
-	// DefaultSort is the sort applied when the caller passes an unknown key.
-	DefaultSort = "-created_at"
 
-	stripChars     = `+-<>()~*"@`
-	statusValues   = "New, Open, In Progress, Resolved, Closed, Reopened, Invalid, Duplicate, Wontfix, On Hold"
-	priorityValues = "Trivial, Minor, Major, Critical, Blocker"
+	stripChars = `+-<>()~*"@`
 )
 
 var (
@@ -55,7 +51,12 @@ func SanitizeSearch(search string) string {
 func ValidateStatuses(values []string) error {
 	for _, value := range values {
 		if !clientgo.Status(value).IsValid() {
-			return fmt.Errorf("%w: %q; allowed values: %s", ErrInvalidStatus, value, statusValues)
+			return fmt.Errorf(
+				"%w: %q; allowed values: %s",
+				ErrInvalidStatus,
+				value,
+				allowedValues(clientgo.AllStatuses()),
+			)
 		}
 	}
 
@@ -67,7 +68,12 @@ func ValidateStatuses(values []string) error {
 func ValidatePriorities(values []string) error {
 	for _, value := range values {
 		if !clientgo.Priority(value).IsValid() {
-			return fmt.Errorf("%w: %q; allowed values: %s", ErrInvalidPriority, value, priorityValues)
+			return fmt.Errorf(
+				"%w: %q; allowed values: %s",
+				ErrInvalidPriority,
+				value,
+				allowedValues(clientgo.AllPriorities()),
+			)
 		}
 	}
 
@@ -78,6 +84,19 @@ func ValidatePriorities(values []string) error {
 // value.
 func JoinCSV(values []string) string {
 	return strings.Join(values, ",")
+}
+
+// allowedValues renders client-go enum values for an actionable tool error.
+func allowedValues[T ~string](values []T) string {
+	var rendered strings.Builder
+	for i, value := range values {
+		if i > 0 {
+			rendered.WriteString(", ")
+		}
+		rendered.WriteString(string(value))
+	}
+
+	return rendered.String()
 }
 
 // ClampLimit applies the REST page-size contract: zero means the default,
@@ -97,11 +116,9 @@ func ClampLimit(limit int) int {
 
 // NormalizeSort returns a supported sort key, falling back to newest-first.
 func NormalizeSort(sort string) string {
-	switch sort {
-	case "created_at", "-created_at", "priority", "-priority",
-		"due_date", "-due_date", "status", "-status":
+	if clientgo.Sort(sort).IsValid() {
 		return sort
-	default:
-		return DefaultSort
 	}
+
+	return string(clientgo.DefaultSort)
 }

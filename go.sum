@@ -1,5 +1,5 @@
-github.com/bit-issues/client-go v0.0.2-0.20261204031928-bfd8b8e54018 h1:BdbMnB7uJaKESRZEWLwEMViHJ9mP/M/qniyQN9lKX3U=
-github.com/bit-issues/client-go v0.0.2-0.20261204031928-bfd8b8e54018/go.mod h1:skw0w+D4bVDrcEz465Ne+U+WKmS20mUBCOPx0DimoU4=
+github.com/bit-issues/client-go v0.0.2-0.20261205080025-2c6002ee51ab h1:DQZsgTcgjBdHYiJtDwI68UR2J7BXuCqVWu4h/vkNhMQ=
+github.com/bit-issues/client-go v0.0.2-0.20261205080025-2c6002ee51ab/go.mod h1:skw0w+D4bVDrcEz465Ne+U+WKmS20mUBCOPx0DimoU4=
 github.com/capcom6/go-restkit v0.0.2 h1:sE/WqFuF9y6mqstkZmN8al589v/J/IWfgH7KdJy7OmU=
 github.com/capcom6/go-restkit v0.0.2/go.mod h1:BHoGYPoKEzr6/yzv/40CL3lbjhD0Kwrpa0ILcAAyYYU=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
