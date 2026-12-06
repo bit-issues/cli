@@ -49,7 +49,7 @@ func TestSanitizeSearchGoldenVectors(t *testing.T) {
 		t.Run(vector.Name, func(t *testing.T) {
 			t.Parallel()
 
-			got := bitissues.SanitizeSearch(vector.Input)
+			got := bitissues.SanitizeSearchForTest(vector.Input)
 			if got != vector.Expected {
 				t.Errorf("SanitizeSearch(%q) = %q, want %q", vector.Input, got, vector.Expected)
 			}
@@ -84,10 +84,10 @@ func TestFilterValidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if err := bitissues.ValidateStatuses(tt.statuses); err != nil {
+			if err := bitissues.ValidateStatusesForTest(tt.statuses); err != nil {
 				t.Errorf("ValidateStatuses(%v) = %v, want nil", tt.statuses, err)
 			}
-			if err := bitissues.ValidatePriorities(tt.priorities); err != nil {
+			if err := bitissues.ValidatePrioritiesForTest(tt.priorities); err != nil {
 				t.Errorf("ValidatePriorities(%v) = %v, want nil", tt.priorities, err)
 			}
 		})
@@ -102,9 +102,9 @@ func TestFilterRejectsInvalidEnums(t *testing.T) {
 		values   []string
 		validate func([]string) error
 	}{
-		{name: "lowercase status", values: []string{"in progress"}, validate: bitissues.ValidateStatuses},
-		{name: "unknown status", values: []string{"New", "Nope"}, validate: bitissues.ValidateStatuses},
-		{name: "lowercase priority", values: []string{"minor"}, validate: bitissues.ValidatePriorities},
+		{name: "lowercase status", values: []string{"in progress"}, validate: bitissues.ValidateStatusesForTest},
+		{name: "unknown status", values: []string{"New", "Nope"}, validate: bitissues.ValidateStatusesForTest},
+		{name: "lowercase priority", values: []string{"minor"}, validate: bitissues.ValidatePrioritiesForTest},
 	}
 
 	for _, tt := range tests {
@@ -124,13 +124,13 @@ func TestFilterErrorsUseClientGoValues(t *testing.T) {
 	t.Run("status", func(t *testing.T) {
 		t.Parallel()
 
-		assertAllowedValues(t, bitissues.ValidateStatuses([]string{"Nope"}), clientgo.AllStatuses())
+		assertAllowedValues(t, bitissues.ValidateStatusesForTest([]string{"Nope"}), clientgo.AllStatuses())
 	})
 
 	t.Run("priority", func(t *testing.T) {
 		t.Parallel()
 
-		assertAllowedValues(t, bitissues.ValidatePriorities([]string{"Nope"}), clientgo.AllPriorities())
+		assertAllowedValues(t, bitissues.ValidatePrioritiesForTest([]string{"Nope"}), clientgo.AllPriorities())
 	})
 }
 
@@ -152,7 +152,7 @@ func TestClampLimit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := bitissues.ClampLimit(tt.input); got != tt.want {
+			if got := bitissues.ClampLimitForTest(tt.input); got != tt.want {
 				t.Errorf("ClampLimit(%d) = %d, want %d", tt.input, got, tt.want)
 			}
 		})
@@ -182,7 +182,7 @@ func TestNormalizeSort(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := bitissues.NormalizeSort(tt.input); got != tt.want {
+			if got := bitissues.NormalizeSortForTest(tt.input); got != tt.want {
 				t.Errorf("NormalizeSort(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})

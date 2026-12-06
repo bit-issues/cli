@@ -9,14 +9,14 @@ import (
 )
 
 const (
-	// DefaultLimit is the page size used when the caller passes zero.
-	DefaultLimit = 20
-	// MaxLimit is the largest accepted page size.
-	MaxLimit = 100
-	// MinLimit is the smallest accepted page size.
-	MinLimit = 1
-	// MaxOffset bounds the accepted page offset.
-	MaxOffset = 100000
+	// defaultLimit is the page size used when the caller passes zero.
+	defaultLimit = 20
+	// maxLimit is the largest accepted page size.
+	maxLimit = 100
+	// minLimit is the smallest accepted page size.
+	minLimit = 1
+	// maxOffset bounds the accepted page offset.
+	maxOffset = 100000
 
 	stripChars = `+-<>()~*"@`
 )
@@ -30,10 +30,10 @@ var (
 	ErrEmptySearch = errors.New("search normalizes to empty")
 )
 
-// SanitizeSearch mirrors backend/internal/tasks/domain.go sanitizeSearch and
+// sanitizeSearch mirrors backend/internal/tasks/domain.go sanitizeSearch and
 // the shared testdata/search_strip_vectors.json fixture. Stripped operators
 // are removed anywhere in the input; surrounding whitespace is trimmed.
-func SanitizeSearch(search string) string {
+func sanitizeSearch(search string) string {
 	clean := strings.Map(func(r rune) rune {
 		if strings.ContainsRune(stripChars, r) {
 			return -1
@@ -45,10 +45,10 @@ func SanitizeSearch(search string) string {
 	return strings.TrimSpace(clean)
 }
 
-// ValidateStatuses checks every status against the client-go enum. The REST
+// validateStatuses checks every status against the client-go enum. The REST
 // layer does not validate these values, so a bad value would silently match
 // nothing; client-side validation turns that into an actionable tool error.
-func ValidateStatuses(values []string) error {
+func validateStatuses(values []string) error {
 	for _, value := range values {
 		if !clientgo.Status(value).IsValid() {
 			return fmt.Errorf(
@@ -63,9 +63,9 @@ func ValidateStatuses(values []string) error {
 	return nil
 }
 
-// ValidatePriorities checks every priority against the client-go enum for the
-// same reason as ValidateStatuses.
-func ValidatePriorities(values []string) error {
+// validatePriorities checks every priority against the client-go enum for the
+// same reason as validateStatuses.
+func validatePriorities(values []string) error {
 	for _, value := range values {
 		if !clientgo.Priority(value).IsValid() {
 			return fmt.Errorf(
@@ -80,9 +80,9 @@ func ValidatePriorities(values []string) error {
 	return nil
 }
 
-// JoinCSV renders a validated filter slice as the comma-separated REST query
+// joinCSV renders a validated filter slice as the comma-separated REST query
 // value.
-func JoinCSV(values []string) string {
+func joinCSV(values []string) string {
 	return strings.Join(values, ",")
 }
 
@@ -99,23 +99,23 @@ func allowedValues[T ~string](values []T) string {
 	return rendered.String()
 }
 
-// ClampLimit applies the REST page-size contract: zero means the default,
+// clampLimit applies the REST page-size contract: zero means the default,
 // negative values become the minimum and large values become the maximum.
-func ClampLimit(limit int) int {
+func clampLimit(limit int) int {
 	switch {
 	case limit == 0:
-		return DefaultLimit
-	case limit < MinLimit:
-		return MinLimit
-	case limit > MaxLimit:
-		return MaxLimit
+		return defaultLimit
+	case limit < minLimit:
+		return minLimit
+	case limit > maxLimit:
+		return maxLimit
 	default:
 		return limit
 	}
 }
 
-// NormalizeSort returns a supported sort key, falling back to newest-first.
-func NormalizeSort(sort string) string {
+// normalizeSort returns a supported sort key, falling back to newest-first.
+func normalizeSort(sort string) string {
 	if clientgo.Sort(sort).IsValid() {
 		return sort
 	}

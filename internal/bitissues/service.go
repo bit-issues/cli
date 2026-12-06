@@ -32,7 +32,7 @@ func New(session *clientgo.Session) *Service {
 
 // ListProjects returns a searchable, paginated page of projects.
 func (s *Service) ListProjects(ctx context.Context, search string, limit, offset int) (ProjectPage, error) {
-	limit = ClampLimit(limit)
+	limit = clampLimit(limit)
 	offset = clampOffset(offset)
 
 	query := url.Values{}
@@ -81,19 +81,19 @@ func (s *Service) EnsureProject(ctx context.Context, project string) error {
 
 // ListTasks validates the filters and returns one page of tasks.
 func (s *Service) ListTasks(ctx context.Context, q TaskQuery) (TaskPage, error) {
-	if err := ValidateStatuses(q.Statuses); err != nil {
+	if err := validateStatuses(q.Statuses); err != nil {
 		return TaskPage{}, fmt.Errorf("%w", err)
 	}
-	if err := ValidatePriorities(q.Priorities); err != nil {
+	if err := validatePriorities(q.Priorities); err != nil {
 		return TaskPage{}, fmt.Errorf("%w", err)
 	}
 
-	search := SanitizeSearch(q.Search)
+	search := sanitizeSearch(q.Search)
 	if q.Search != "" && search == "" {
 		return TaskPage{}, fmt.Errorf("%w: %q; use a different search term", ErrEmptySearch, q.Search)
 	}
 
-	limit := ClampLimit(q.Limit)
+	limit := clampLimit(q.Limit)
 	offset := clampOffset(q.Offset)
 
 	var list clientgo.TaskListResponse
@@ -143,7 +143,7 @@ func (s *Service) ListComments(ctx context.Context, taskID int64, limit, offset 
 		return CommentPage{}, fmt.Errorf("%w", err)
 	}
 
-	limit = ClampLimit(limit)
+	limit = clampLimit(limit)
 	offset = clampOffset(offset)
 	total := len(details.Comments)
 	start := min(offset, total)
@@ -172,7 +172,7 @@ func taskListQuery(q TaskQuery, search string, limit, offset int) url.Values {
 	query := url.Values{}
 	query.Set("limit", strconv.Itoa(limit))
 	query.Set("offset", strconv.Itoa(offset))
-	query.Set("sort", NormalizeSort(q.Sort))
+	query.Set("sort", normalizeSort(q.Sort))
 
 	if q.Project != "" {
 		query.Set("project", q.Project)
@@ -184,10 +184,10 @@ func taskListQuery(q TaskQuery, search string, limit, offset int) url.Values {
 		query.Set("assignee", strconv.FormatInt(*q.Assignee, 10))
 	}
 	if len(q.Statuses) > 0 {
-		query.Set("statuses", JoinCSV(q.Statuses))
+		query.Set("statuses", joinCSV(q.Statuses))
 	}
 	if len(q.Priorities) > 0 {
-		query.Set("priorities", JoinCSV(q.Priorities))
+		query.Set("priorities", joinCSV(q.Priorities))
 	}
 	if search != "" {
 		query.Set("search", search)
@@ -200,8 +200,8 @@ func clampOffset(offset int) int {
 	if offset < 0 {
 		return 0
 	}
-	if offset > MaxOffset {
-		return MaxOffset
+	if offset > maxOffset {
+		return maxOffset
 	}
 
 	return offset

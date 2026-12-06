@@ -88,12 +88,15 @@ func TestListProjectsCapsOffset(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	page, err := newService(t, backend).ListProjects(t.Context(), "", 0, bitissues.MaxOffset+1)
+	page, err := newService(t, backend).ListProjects(t.Context(), "", 0, bitissues.MaxOffsetForTest+1)
 	if err != nil {
 		t.Fatalf("ListProjects: %v", err)
 	}
-	if want := strconv.Itoa(bitissues.MaxOffset); gotOffset != want || page.Offset != bitissues.MaxOffset {
-		t.Errorf("offset = query %q page %d, want %q/%d", gotOffset, page.Offset, want, bitissues.MaxOffset)
+	if want := strconv.Itoa(
+		bitissues.MaxOffsetForTest,
+	); gotOffset != want ||
+		page.Offset != bitissues.MaxOffsetForTest {
+		t.Errorf("offset = query %q page %d, want %q/%d", gotOffset, page.Offset, want, bitissues.MaxOffsetForTest)
 	}
 }
 
