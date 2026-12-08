@@ -7,12 +7,9 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/bit-issues/cli/internal/bitissues"
-	"github.com/bit-issues/cli/internal/mcp/getcomment"
-	"github.com/bit-issues/cli/internal/mcp/getproject"
-	"github.com/bit-issues/cli/internal/mcp/gettask"
-	"github.com/bit-issues/cli/internal/mcp/listprojects"
-	"github.com/bit-issues/cli/internal/mcp/listtaskcomments"
-	"github.com/bit-issues/cli/internal/mcp/listtasks"
+	"github.com/bit-issues/cli/internal/mcp/comments"
+	"github.com/bit-issues/cli/internal/mcp/projects"
+	"github.com/bit-issues/cli/internal/mcp/tasks"
 	"github.com/bit-issues/cli/internal/mcp/tool"
 )
 
@@ -41,11 +38,8 @@ func NewServer(session *clientgo.Session, opts Options) *mcpsdk.Server {
 
 func tools(svc *bitissues.Service, staticMode bool) []tool.Tool {
 	return []tool.Tool{
-		listprojects.New(svc, staticMode),
-		getproject.New(svc, staticMode),
-		listtasks.New(svc, staticMode),
-		gettask.New(svc, staticMode),
-		listtaskcomments.New(svc, staticMode),
-		getcomment.New(svc, staticMode),
+		projects.New(svc, staticMode),
+		tasks.New(svc, staticMode),
+		comments.New(svc, staticMode),
 	}
 }

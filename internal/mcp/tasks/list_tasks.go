@@ -1,5 +1,4 @@
-// Package listtasks implements the list_tasks MCP tool.
-package listtasks
+package tasks
 
 import (
 	"context"
@@ -11,18 +10,17 @@ import (
 	"github.com/bit-issues/cli/internal/bitissues"
 	"github.com/bit-issues/cli/internal/mcp/dto"
 	"github.com/bit-issues/cli/internal/mcp/render"
-	"github.com/bit-issues/cli/internal/mcp/tool"
 	"github.com/bit-issues/cli/internal/mcp/toolerr"
 )
 
 const (
-	name        = "list_tasks"
-	title       = "List tasks"
-	description = "Lists tasks filtered by project, author, assignee, status, priority and prefix search, newest first. Returns tasks, total, limit and offset. Author and assignee take raw user ids. Does not return comments, attachments or soft-deleted tasks."
+	listTasksName        = "list_tasks"
+	listTasksTitle       = "List tasks"
+	listTasksDescription = "Lists tasks filtered by project, author, assignee, status, priority and prefix search, newest first. Returns tasks, total, limit and offset. Author and assignee take raw user ids. Does not return comments, attachments or soft-deleted tasks."
 )
 
-// Input is the input of list_tasks.
-type Input struct {
+// ListTasksInput is the input of list_tasks.
+type ListTasksInput struct {
 	Project    string   `json:"project,omitempty"    jsonschema:"Project slug; when supplied the project is checked first."`
 	Author     int64    `json:"author,omitempty"     jsonschema:"Raw author user id, visible only in earlier tool output; there is no user-search tool."`
 	Assignee   *int64   `json:"assignee,omitempty"   jsonschema:"Raw assignee user id; 0 means unassigned only, omit to skip; visible only in earlier tool output."`
@@ -34,8 +32,8 @@ type Input struct {
 	Offset     int      `json:"offset,omitempty"     jsonschema:"Number of items to skip before the page (default 0)."`
 }
 
-// Output is the output of list_tasks.
-type Output struct {
+// ListTasksOutput is the output of list_tasks.
+type ListTasksOutput struct {
 	Tasks  []dto.Task `json:"tasks"`
 	Total  int        `json:"total"`
 	Limit  int        `json:"limit"`
@@ -43,36 +41,27 @@ type Output struct {
 	Note   string     `json:"note,omitempty"`
 }
 
-// Tool implements list_tasks.
-type Tool struct {
-	svc        *bitissues.Service
-	staticMode bool
-}
-
-// New returns the list_tasks tool.
-func New(svc *bitissues.Service, staticMode bool) *Tool {
-	return &Tool{svc: svc, staticMode: staticMode}
-}
-
-// Register adds list_tasks to the server.
-func (t *Tool) Register(server *mcpsdk.Server) {
-	mcpsdk.AddTool(server, tool.New(name, title, description), t.handle)
-}
-
-func (t *Tool) handle(
+func (h *Handler) listTasks(
 	ctx context.Context,
 	_ *mcpsdk.CallToolRequest,
-	in Input,
-) (*mcpsdk.CallToolResult, Output, error) {
-	if err := t.svc.EnsureProject(ctx, in.Project); err != nil {
+	in ListTasksInput,
+) (*mcpsdk.CallToolResult, ListTasksOutput, error) {
+	if err := h.svc.EnsureProject(ctx, in.Project); err != nil {
 		if toolerr.IsNotFound(err) {
-			return nil, Output{}, fmt.Errorf("%w: %s; use list_projects", bitissues.ErrProjectNotFound, in.Project)
+			return nil, ListTasksOutput{}, fmt.Errorf(
+				"%w: %s; use list_projects",
+				bitissues.ErrProjectNotFound,
+				in.Project,
+			)
 		}
 
-		return nil, Output{}, fmt.Errorf("%w", toolerr.MapError(err, "use list_projects", t.staticMode))
+		return nil, ListTasksOutput{}, fmt.Errorf(
+			"%w",
+			toolerr.MapError(err, "use list_projects", h.staticMode),
+		)
 	}
 
-	page, err := t.svc.ListTasks(ctx, bitissues.TaskQuery{
+	page, err := h.svc.ListTasks(ctx, bitissues.TaskQuery{
 		Project:    in.Project,
 		Author:     in.Author,
 		Assignee:   in.Assignee,
@@ -86,13 +75,13 @@ func (t *Tool) handle(
 	if err != nil {
 		switch {
 		case errors.Is(err, bitissues.ErrEmptySearch):
-			return nil, Output{}, fmt.Errorf("%w", err)
+			return nil, ListTasksOutput{}, fmt.Errorf("%w", err)
 		case errors.Is(err, bitissues.ErrInvalidStatus), errors.Is(err, bitissues.ErrInvalidPriority):
-			return nil, Output{}, fmt.Errorf("%w; use list_tasks", err)
+			return nil, ListTasksOutput{}, fmt.Errorf("%w; use list_tasks", err)
 		default:
-			return nil, Output{}, fmt.Errorf(
+			return nil, ListTasksOutput{}, fmt.Errorf(
 				"%w",
-				toolerr.MapError(err, "use list_projects to find a project slug", t.staticMode),
+				toolerr.MapError(err, "use list_projects to find a project slug", h.staticMode),
 			)
 		}
 	}
@@ -104,7 +93,7 @@ func (t *Tool) handle(
 
 	requested := len(tasks)
 	tasks, _ = render.FitBudget(tasks, func(sub []dto.Task) ([]byte, error) {
-		return render.MarshalIndented(Output{
+		return render.MarshalIndented(ListTasksOutput{
 			Tasks:  sub,
 			Total:  page.Total,
 			Limit:  page.Limit,
@@ -113,7 +102,7 @@ func (t *Tool) handle(
 		})
 	})
 
-	out := Output{
+	out := ListTasksOutput{
 		Tasks:  tasks,
 		Total:  page.Total,
 		Limit:  page.Limit,

@@ -28,9 +28,10 @@
 - Service: `internal/bitissues` wraps the client session with the read operations
   (projects/tasks/comments), filter validation, paging/clamping and domain sentinels. MCP tools
   do no HTTP.
-- MCP: `internal/mcp` serves six READ-ONLY tools over `mcpsdk.StdioTransport`. Each tool lives in
-  `internal/mcp/<tool>/` and depends only on `internal/bitissues`; shared packages are
-  `internal/mcp/{tool,toolerr,render,dto}`. Input schemas are inferred from `jsonschema` struct
+- MCP: `internal/mcp` serves six READ-ONLY tools over `mcpsdk.StdioTransport`. Tools are grouped
+  per domain in `internal/mcp/<group>/` (`projects`, `tasks`, `comments`): one `Handler` struct
+  per group registers every tool of the group, with one file per tool. Groups depend only on
+  `internal/bitissues`; shared packages are `internal/mcp/{tool,toolerr,render,dto}`. Input schemas are inferred from `jsonschema` struct
   tags (`InputSchema: nil`) and output schemas from typed Out structs; results carry
   structuredContent + a text fallback, and failures are sanitized isError messages. Struct-tag
   inference emits only type/properties/required/description, so enums, sort defaults and

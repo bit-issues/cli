@@ -1,5 +1,4 @@
-// Package listtaskcomments implements the list_task_comments MCP tool.
-package listtaskcomments
+package comments
 
 import (
 	"context"
@@ -11,25 +10,24 @@ import (
 	"github.com/bit-issues/cli/internal/bitissues"
 	"github.com/bit-issues/cli/internal/mcp/dto"
 	"github.com/bit-issues/cli/internal/mcp/render"
-	"github.com/bit-issues/cli/internal/mcp/tool"
 	"github.com/bit-issues/cli/internal/mcp/toolerr"
 )
 
 const (
-	name        = "list_task_comments"
-	title       = "List task comments"
-	description = "Lists the comments of a task with pagination over the embedded comment list. Returns comments, total, limit and offset. Content is plain text. Does not return attachments or task fields."
+	listTaskCommentsName        = "list_task_comments"
+	listTaskCommentsTitle       = "List task comments"
+	listTaskCommentsDescription = "Lists the comments of a task with pagination over the embedded comment list. Returns comments, total, limit and offset. Content is plain text. Does not return attachments or task fields."
 )
 
-// Input is the input of list_task_comments.
-type Input struct {
+// ListTaskCommentsInput is the input of list_task_comments.
+type ListTaskCommentsInput struct {
 	TaskID int64 `json:"task_id"          jsonschema:"Numeric id of the task whose comments are read."`
 	Limit  int   `json:"limit,omitempty"  jsonschema:"Maximum number of items to return (1-100, default 20)."`
 	Offset int   `json:"offset,omitempty" jsonschema:"Number of items to skip before the page (default 0)."`
 }
 
-// Output is the output of list_task_comments.
-type Output struct {
+// ListTaskCommentsOutput is the output of list_task_comments.
+type ListTaskCommentsOutput struct {
 	Comments []dto.Comment `json:"comments"`
 	Total    int           `json:"total"`
 	Limit    int           `json:"limit"`
@@ -37,38 +35,26 @@ type Output struct {
 	Note     string        `json:"note,omitempty"`
 }
 
-// Tool implements list_task_comments.
-type Tool struct {
-	svc        *bitissues.Service
-	staticMode bool
-}
-
-// New returns the list_task_comments tool.
-func New(svc *bitissues.Service, staticMode bool) *Tool {
-	return &Tool{svc: svc, staticMode: staticMode}
-}
-
-// Register adds list_task_comments to the server.
-func (t *Tool) Register(server *mcpsdk.Server) {
-	mcpsdk.AddTool(server, tool.New(name, title, description), t.handle)
-}
-
-func (t *Tool) handle(
+func (h *Handler) listTaskComments(
 	ctx context.Context,
 	_ *mcpsdk.CallToolRequest,
-	in Input,
-) (*mcpsdk.CallToolResult, Output, error) {
-	page, err := t.svc.ListComments(ctx, in.TaskID, in.Limit, in.Offset)
+	in ListTaskCommentsInput,
+) (*mcpsdk.CallToolResult, ListTaskCommentsOutput, error) {
+	page, err := h.svc.ListComments(ctx, in.TaskID, in.Limit, in.Offset)
 	if err != nil {
 		if toolerr.IsNotFound(err) {
-			return nil, Output{}, fmt.Errorf(
-				"%w: %s; use list_tasks",
+			return nil, ListTaskCommentsOutput{}, fmt.Errorf(
+				"%w: %s; %s",
 				bitissues.ErrTaskNotFound,
 				strconv.FormatInt(in.TaskID, 10),
+				hintListTasks,
 			)
 		}
 
-		return nil, Output{}, fmt.Errorf("%w", toolerr.MapError(err, "use list_tasks", t.staticMode))
+		return nil, ListTaskCommentsOutput{}, fmt.Errorf(
+			"%w",
+			toolerr.MapError(err, hintListTasks, h.staticMode),
+		)
 	}
 
 	comments := make([]dto.Comment, 0, len(page.Items))
@@ -78,7 +64,7 @@ func (t *Tool) handle(
 
 	requested := len(comments)
 	comments, _ = render.FitBudget(comments, func(sub []dto.Comment) ([]byte, error) {
-		return render.MarshalIndented(Output{
+		return render.MarshalIndented(ListTaskCommentsOutput{
 			Comments: sub,
 			Total:    page.Total,
 			Limit:    page.Limit,
@@ -87,7 +73,7 @@ func (t *Tool) handle(
 		})
 	})
 
-	out := Output{
+	out := ListTaskCommentsOutput{
 		Comments: comments,
 		Total:    page.Total,
 		Limit:    page.Limit,
