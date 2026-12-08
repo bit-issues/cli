@@ -122,3 +122,14 @@ func normalizeSort(sort string) string {
 
 	return string(clientgo.DefaultSort)
 }
+
+func clampOffset(offset int) int {
+	if offset < 0 {
+		return 0
+	}
+	if offset > maxOffset {
+		return maxOffset
+	}
+
+	return offset
+}

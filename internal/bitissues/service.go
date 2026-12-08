@@ -195,14 +195,3 @@ func taskListQuery(q TaskQuery, search string, limit, offset int) url.Values {
 
 	return query
 }
-
-func clampOffset(offset int) int {
-	if offset < 0 {
-		return 0
-	}
-	if offset > maxOffset {
-		return maxOffset
-	}
-
-	return offset
-}
