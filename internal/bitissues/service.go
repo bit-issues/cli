@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -34,19 +33,25 @@ func New(session *clientgo.Session) *Service {
 func (s *Service) ListProjects(ctx context.Context, search string, limit, offset int) (ProjectPage, error) {
 	limit = clampLimit(limit)
 	offset = clampOffset(offset)
+	search = strings.TrimSpace(search)
 
-	query := url.Values{}
-	query.Set("limit", strconv.Itoa(limit))
-	query.Set("offset", strconv.Itoa(offset))
-	if search = strings.TrimSpace(search); search != "" {
-		query.Set("search", search)
+	// Old ToQuery rendered search only when non-empty; the pointer form
+	// reproduces that condition so an empty search stays off the wire.
+	var searchParam *string
+	if search != "" {
+		searchParam = &search
+	}
+
+	params := clientgo.ListProjectsParams{
+		PaginationOptions: clientgo.PaginationOptions{Limit: &limit, Offset: &offset},
+		Search:            searchParam,
 	}
 
 	var body struct {
 		Items []clientgo.Project `json:"items"`
 		Total int                `json:"total"`
 	}
-	if err := s.session.Do(ctx, http.MethodGet, projectsPath, query, nil, &body); err != nil {
+	if err := s.session.Do(ctx, http.MethodGet, projectsPath, params.ToQuery(), nil, &body); err != nil {
 		return ProjectPage{}, fmt.Errorf("%w", err)
 	}
 
@@ -96,12 +101,45 @@ func (s *Service) ListTasks(ctx context.Context, q TaskQuery) (TaskPage, error) 
 	limit := clampLimit(q.Limit)
 	offset := clampOffset(q.Offset)
 
+	// Old ToQuery rendered sort when non-empty, project when non-empty,
+	// author when > 0 and search when non-empty; these nil/ptr decisions
+	// reproduce those conditions so the wire stays byte-identical.
+	// normalizeSort always returns a non-empty key, so sort is always set.
+	// The sanitize/ErrEmptySearch validation above runs before this mapping.
+	sort := normalizeSort(q.Sort)
+
+	var project *string
+	if q.Project != "" {
+		project = &q.Project
+	}
+
+	var author *int64
+	if q.Author > 0 {
+		author = &q.Author
+	}
+
+	var searchParam *string
+	if search != "" {
+		searchParam = &search
+	}
+
+	params := clientgo.ListTasksParams{
+		PaginationOptions: clientgo.PaginationOptions{Limit: &limit, Offset: &offset},
+		Sort:              &sort,
+		Project:           project,
+		Author:            author,
+		Assignee:          q.Assignee,
+		Statuses:          q.Statuses,
+		Priorities:        q.Priorities,
+		Search:            searchParam,
+	}
+
 	var list clientgo.TaskListResponse
 	if err := s.session.Do(
 		ctx,
 		http.MethodGet,
 		tasksPath,
-		taskListQuery(q, search, limit, offset),
+		params.ToQuery(),
 		nil,
 		&list,
 	); err != nil {
@@ -166,32 +204,4 @@ func (s *Service) GetComment(ctx context.Context, taskID, commentID int64) (clie
 	}
 
 	return clientgo.CommentResponse{}, fmt.Errorf("%w: %s", ErrCommentNotFound, strconv.FormatInt(commentID, 10))
-}
-
-func taskListQuery(q TaskQuery, search string, limit, offset int) url.Values {
-	query := url.Values{}
-	query.Set("limit", strconv.Itoa(limit))
-	query.Set("offset", strconv.Itoa(offset))
-	query.Set("sort", normalizeSort(q.Sort))
-
-	if q.Project != "" {
-		query.Set("project", q.Project)
-	}
-	if q.Author > 0 {
-		query.Set("author", strconv.FormatInt(q.Author, 10))
-	}
-	if q.Assignee != nil {
-		query.Set("assignee", strconv.FormatInt(*q.Assignee, 10))
-	}
-	if len(q.Statuses) > 0 {
-		query.Set("statuses", joinCSV(q.Statuses))
-	}
-	if len(q.Priorities) > 0 {
-		query.Set("priorities", joinCSV(q.Priorities))
-	}
-	if search != "" {
-		query.Set("search", search)
-	}
-
-	return query
 }

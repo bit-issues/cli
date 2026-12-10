@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"testing"
 
@@ -28,6 +29,8 @@ func TestListProjectsClampsAndForwardsFilters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListProjects: %v", err)
 	}
+	// Offset 0 renders offset=0 through the embedded pagination path; the
+	// server-side default is also 0, so the page is identical.
 	if gotLimit != "20" || gotOffset != "0" || gotSearch != "demo" {
 		t.Errorf("query = limit %q offset %q search %q, want 20/0/demo", gotLimit, gotOffset, gotSearch)
 	}
@@ -129,6 +132,122 @@ func TestListTasksRejectsInvalidFilters(t *testing.T) {
 
 			if _, err := svc.ListTasks(t.Context(), tt.query); !errors.Is(err, tt.want) {
 				t.Errorf("ListTasks error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestListTasksQueryRendering(t *testing.T) {
+	t.Parallel()
+
+	unassigned := int64(0)
+	assigneeID := int64(3)
+
+	tests := []struct {
+		name       string
+		query      bitissues.TaskQuery
+		want       map[string]string
+		wantAbsent []string
+	}{
+		{
+			// Regression: assignee=0 (unassigned) must survive the reused
+			// client-go ToQuery path. Offset 0 renders offset=0 through the
+			// embedded PaginationOptions path (server default is also 0).
+			name:  "assignee zero renders assignee=0",
+			query: bitissues.TaskQuery{Assignee: &unassigned},
+			want: map[string]string{
+				"assignee": "0",
+				"limit":    "20",
+				"offset":   "0",
+				"sort":     "-created_at",
+			},
+			wantAbsent: []string{"statuses", "priorities", "search", "author", "project"},
+		},
+		{
+			// Behavior evidence for the embedded path: a clamped offset of 0
+			// is rendered as offset=0 rather than omitted.
+			name:  "explicit zero offset renders offset=0",
+			query: bitissues.TaskQuery{Offset: 0},
+			want: map[string]string{
+				"limit":  "20",
+				"offset": "0",
+				"sort":   "-created_at",
+			},
+			wantAbsent: []string{"assignee", "statuses", "priorities", "search", "author", "project"},
+		},
+		{
+			name:       "nil assignee omits the parameter",
+			query:      bitissues.TaskQuery{},
+			wantAbsent: []string{"assignee"},
+		},
+		{
+			name: "assignee positive renders the user id",
+			query: bitissues.TaskQuery{
+				Assignee: &assigneeID,
+			},
+			want: map[string]string{"assignee": "3"},
+		},
+		{
+			name: "statuses and priorities render as CSV",
+			query: bitissues.TaskQuery{
+				Statuses:   []string{"New", "In Progress"},
+				Priorities: []string{"Minor", "Critical"},
+			},
+			want: map[string]string{
+				"statuses":   "New,In Progress",
+				"priorities": "Minor,Critical",
+			},
+		},
+		{
+			name:  "invalid sort normalizes to newest first",
+			query: bitissues.TaskQuery{Sort: "bogus"},
+			want:  map[string]string{"sort": "-created_at"},
+		},
+		{
+			name:  "valid sort passes through",
+			query: bitissues.TaskQuery{Sort: "created_at"},
+			want:  map[string]string{"sort": "created_at"},
+		},
+		{
+			name:  "search is sanitized before rendering",
+			query: bitissues.TaskQuery{Search: " ++login++ "},
+			want:  map[string]string{"search": "login"},
+		},
+		{
+			name: "clamped paging renders when set",
+			query: bitissues.TaskQuery{
+				Limit:  50,
+				Offset: 40,
+			},
+			want: map[string]string{"limit": "50", "offset": "40"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got url.Values
+			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL.Query()
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"items":[],"total":0}`))
+			}))
+			defer backend.Close()
+
+			if _, err := newService(t, backend).ListTasks(t.Context(), tt.query); err != nil {
+				t.Fatalf("ListTasks: %v", err)
+			}
+
+			for key, want := range tt.want {
+				if v := got.Get(key); v != want {
+					t.Errorf("query[%q] = %q, want %q", key, v, want)
+				}
+			}
+			for _, key := range tt.wantAbsent {
+				if _, ok := got[key]; ok {
+					t.Errorf("query[%q] = %q, want the parameter absent", key, got.Get(key))
+				}
 			}
 		})
 	}

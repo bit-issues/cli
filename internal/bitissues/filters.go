@@ -80,12 +80,6 @@ func validatePriorities(values []string) error {
 	return nil
 }
 
-// joinCSV renders a validated filter slice as the comma-separated REST query
-// value.
-func joinCSV(values []string) string {
-	return strings.Join(values, ",")
-}
-
 // allowedValues renders client-go enum values for an actionable tool error.
 func allowedValues[T ~string](values []T) string {
 	var rendered strings.Builder
