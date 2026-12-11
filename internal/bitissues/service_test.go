@@ -267,6 +267,26 @@ func TestGetCommentNotFound(t *testing.T) {
 	}
 }
 
+func TestListTasksValidationPrecedence(t *testing.T) {
+	t.Parallel()
+
+	svc := newService(t, httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {})))
+
+	// Validation order is statuses, then priorities, then the search check;
+	// an invalid status must win over both.
+	_, err := svc.ListTasks(t.Context(), bitissues.TaskQuery{
+		Statuses:   []string{"bogus"},
+		Priorities: []string{"bogus"},
+		Search:     "++",
+	})
+	if !errors.Is(err, bitissues.ErrInvalidStatus) {
+		t.Fatalf("ListTasks error = %v, want ErrInvalidStatus", err)
+	}
+	if errors.Is(err, bitissues.ErrInvalidPriority) || errors.Is(err, bitissues.ErrEmptySearch) {
+		t.Errorf("ListTasks error = %v, want the status error to win", err)
+	}
+}
+
 func newService(t *testing.T, backend *httptest.Server) *bitissues.Service {
 	t.Helper()
 

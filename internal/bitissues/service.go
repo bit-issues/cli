@@ -86,27 +86,16 @@ func (s *Service) EnsureProject(ctx context.Context, project string) error {
 
 // ListTasks validates the filters and returns one page of tasks.
 func (s *Service) ListTasks(ctx context.Context, q TaskQuery) (TaskPage, error) {
-	if err := validateStatuses(q.Statuses); err != nil {
+	if err := q.Validate(); err != nil {
 		return TaskPage{}, fmt.Errorf("%w", err)
 	}
-	if err := validatePriorities(q.Priorities); err != nil {
-		return TaskPage{}, fmt.Errorf("%w", err)
-	}
-
-	search := sanitizeSearch(q.Search)
-	if q.Search != "" && search == "" {
-		return TaskPage{}, fmt.Errorf("%w: %q; use a different search term", ErrEmptySearch, q.Search)
-	}
-
-	limit := clampLimit(q.Limit)
-	offset := clampOffset(q.Offset)
+	q = q.Normalize()
 
 	// Old ToQuery rendered sort when non-empty, project when non-empty,
 	// author when > 0 and search when non-empty; these nil/ptr decisions
 	// reproduce those conditions so the wire stays byte-identical.
-	// normalizeSort always returns a non-empty key, so sort is always set.
-	// The sanitize/ErrEmptySearch validation above runs before this mapping.
-	sort := normalizeSort(q.Sort)
+	// Normalize always yields a non-empty sort key, so sort is always set.
+	// Validation (statuses, priorities, ErrEmptySearch) runs before this mapping.
 
 	var project *string
 	if q.Project != "" {
@@ -119,13 +108,13 @@ func (s *Service) ListTasks(ctx context.Context, q TaskQuery) (TaskPage, error) 
 	}
 
 	var searchParam *string
-	if search != "" {
-		searchParam = &search
+	if q.Search != "" {
+		searchParam = &q.Search
 	}
 
 	params := clientgo.ListTasksParams{
-		PaginationOptions: clientgo.PaginationOptions{Limit: &limit, Offset: &offset},
-		Sort:              &sort,
+		PaginationOptions: clientgo.PaginationOptions{Limit: &q.Limit, Offset: &q.Offset},
+		Sort:              &q.Sort,
 		Project:           project,
 		Author:            author,
 		Assignee:          q.Assignee,
@@ -146,7 +135,7 @@ func (s *Service) ListTasks(ctx context.Context, q TaskQuery) (TaskPage, error) 
 		return TaskPage{}, fmt.Errorf("%w", err)
 	}
 
-	return TaskPage{Items: list.Items, Total: list.Total, Limit: limit, Offset: offset}, nil
+	return TaskPage{Items: list.Items, Total: list.Total, Limit: q.Limit, Offset: q.Offset}, nil
 }
 
 // GetTask returns one task by id or by project slug plus number.
