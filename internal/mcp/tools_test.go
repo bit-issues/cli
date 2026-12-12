@@ -151,6 +151,64 @@ func TestToolCallReturnsTextAndStructuredContent(t *testing.T) {
 	}
 }
 
+func TestListTasksBackendErrorHint(t *testing.T) {
+	t.Parallel()
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer backend.Close()
+
+	session, err := clientgo.NewSession(
+		backend.URL+"/api/v1",
+		clientgo.Tokens{},
+		clientgo.WithHTTPClient(backend.Client()),
+	)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+
+	st, ct := mcpsdk.NewInMemoryTransports()
+	server := mcp.NewServer(session, mcp.Options{Version: testVersion, StaticMode: false})
+	if _, err = server.Connect(t.Context(), st, nil); err != nil {
+		t.Fatalf("server connect: %v", err)
+	}
+
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: clientNameAlpha, Version: clientVersion}, nil)
+	cs, err := client.Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+
+	result, err := cs.CallTool(t.Context(), &mcpsdk.CallToolParams{
+		Name:      "list_tasks",
+		Arguments: map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	if result == nil || !result.IsError {
+		t.Fatal("list_tasks backend failure was not marked isError")
+	}
+	if len(result.Content) == 0 {
+		t.Fatal("error content block is missing")
+	}
+
+	text, ok := result.Content[0].(*mcpsdk.TextContent)
+	if !ok {
+		t.Fatalf("first content is %T, want *TextContent", result.Content[0])
+	}
+
+	const wantHint = "check BITISSUES_URL and that the backend is running"
+	if !strings.Contains(text.Text, wantHint) {
+		t.Fatalf("error lacks backend-recovery hint %q: %v", wantHint, text.Text)
+	}
+	if strings.Contains(text.Text, "use list_projects") {
+		t.Fatalf("backend error incorrectly recommends project discovery: %v", text.Text)
+	}
+}
+
 func testSession(t *testing.T) *clientgo.Session {
 	t.Helper()
 

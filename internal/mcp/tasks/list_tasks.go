@@ -81,7 +81,7 @@ func (h *Handler) listTasks(
 		default:
 			return nil, ListTasksOutput{}, fmt.Errorf(
 				"%w",
-				toolerr.MapError(err, "use list_projects to find a project slug", h.staticMode),
+				toolerr.MapError(err, "check BITISSUES_URL and that the backend is running", h.staticMode),
 			)
 		}
 	}
