@@ -27,7 +27,7 @@ args=(--binary bin/bitissues-cli --mode "$mode" --out "$out")
 if [[ "$mode" == "real" ]]; then
   : "${BITISSUES_URL:?BITISSUES_URL is required for real mode}"
   : "${BITISSUES_TOKEN:?BITISSUES_TOKEN is required for real mode}"
-  args+=(--base-url "$BITISSUES_URL" --token "$BITISSUES_TOKEN")
+  args+=(--base-url "$BITISSUES_URL")
 fi
 
 python3 scripts/smoke_matrix.py "${args[@]}"

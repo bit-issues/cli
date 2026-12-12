@@ -8,8 +8,8 @@ Two modes:
                    the client-go REST surface (/api/v1/projects, /api/v1/tasks)
                    so the read-only tools can be exercised end to end without a
                    real backend. Results are labelled STUB.
-  real             uses --base-url/--token (or a credentials file) against a
-                   real running backend. Results are labelled REAL.
+  real             uses --base-url plus BITISSUES_TOKEN (or a credentials file)
+                   against a real running backend. Results are labelled REAL.
 
 The script captures stdout/stderr/exit code per item, asserts the observable
 contract, writes a Markdown report, and exits non-zero if any runnable item
@@ -402,7 +402,6 @@ def main() -> int:
     parser.add_argument("--binary", default="bin/bitissues-cli")
     parser.add_argument("--mode", choices=["stub", "real"], default="stub")
     parser.add_argument("--base-url", default="")
-    parser.add_argument("--token", default="")
     parser.add_argument("--out", default="")
     args = parser.parse_args()
 
@@ -416,8 +415,8 @@ def main() -> int:
 
     server = None
     base_url = args.base_url
-    token = args.token
     mode = args.mode
+    token = os.environ.get("BITISSUES_TOKEN", "") if mode == "real" else ""
     if mode == "stub":
         server, port = start_stub()
         base_url = f"http://127.0.0.1:{port}/api/v1"
